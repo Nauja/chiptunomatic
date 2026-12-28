@@ -5,10 +5,14 @@ use clap::{CommandFactory, FromArgMatches, Parser};
 
 use cli_log::*;
 
+mod app;
 mod config;
+mod player;
 mod stem_plot;
-mod synth;
+#[cfg(test)]
+mod test_files;
 mod tui;
+mod ui;
 
 /// chiptunomatic — generate chiptune music from any file (Rust port).
 #[derive(Parser, Debug)]
@@ -40,43 +44,6 @@ struct Args {
     autoplay: bool,
 }
 
-mod audio {
-    use anyhow::Result;
-    use cli_log::debug;
-    use rodio::{buffer::SamplesBuffer, OutputStream, OutputStreamHandle, Sink};
-
-    pub(crate) struct AudioPlayer {
-        sample_rate: u32,
-        _stream: OutputStream,
-        _handle: OutputStreamHandle,
-        pub sink: Sink,
-    }
-
-    impl AudioPlayer {
-        pub(crate) fn new(sample_rate: u32) -> Result<Self> {
-            let (_stream, _handle) = OutputStream::try_default()?;
-            let audio_player = Self {
-                sample_rate,
-                sink: Sink::try_new(&_handle)?,
-                _stream,
-                _handle,
-            };
-            debug!("Audio player initialized");
-            Ok(audio_player)
-        }
-
-        /// Queue interleaved stereo samples.
-        pub(crate) fn append(&mut self, samples: &[f32]) {
-            self.sink
-                .append(SamplesBuffer::new(2, self.sample_rate, samples));
-        }
-
-        pub(crate) fn sleep_until_end(&mut self) {
-            self.sink.sleep_until_end();
-        }
-    }
-}
-
 fn main() -> anyhow::Result<()> {
     init_cli_log!();
 
@@ -94,11 +61,16 @@ fn main() -> anyhow::Result<()> {
     };
 
     let config = match &config_path {
-        Some(path) => config::Config::load_from(path)?,
+        Some(path) => config::Config::load_from(path),
         None => {
             config::Config::create_default_if_missing();
             config::Config::load()
         }
+    };
+    // Reported after reading the arguments, so that --help always works
+    let (config, config_error) = match config {
+        Ok(config) => (config, None),
+        Err(e) => (config::Config::default(), Some(e)),
     };
 
     let mut instance = match &config.modes {
@@ -114,9 +86,10 @@ fn main() -> anyhow::Result<()> {
     };
 
     // Apply config mode as default before building clap defaults
-    if let Some(ref mode) = config.mode {
-        let _ = instance.set_mode(mode);
-    }
+    let mode_error = config
+        .mode
+        .as_ref()
+        .and_then(|mode| instance.set_mode(mode).err());
 
     // Leak the default mode string once so clap can store a 'static reference
     let default_mode: &'static str = Box::leak(instance.mode().to_string().into_boxed_str());
@@ -130,6 +103,15 @@ fn main() -> anyhow::Result<()> {
     let args = Args::from_arg_matches(&matches)
         .map_err(|e| e.exit())
         .unwrap();
+    if let Some(e) = config_error {
+        return Err(e);
+    }
+    if let Some(e) = mode_error {
+        anyhow::bail!(
+            "config error: {e}, 'mode' must be one of: {}",
+            instance.modes().join(", ")
+        );
+    }
 
     // CLI arg wins over config; config wins over built-in default
     let mode = args
@@ -152,6 +134,11 @@ fn main() -> anyhow::Result<()> {
         noise_output: config.noise.into(),
         sfx_output: config.sfx.into(),
     });
+
+    if let Some(input) = &args.input {
+        std::fs::metadata(input)
+            .map_err(|e| anyhow::anyhow!("cannot open '{}': {e}", input.display()))?;
+    }
 
     match (args.input.as_deref(), args.output.as_deref(), args.info) {
         (None, Some(_), _) => anyhow::bail!("--output requires an input file"),

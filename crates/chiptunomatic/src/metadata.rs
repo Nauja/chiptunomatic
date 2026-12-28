@@ -4,7 +4,7 @@ use core::fmt::Display;
 
 use alloc::{string::String, vec::Vec};
 
-use crate::constants::CHORD_BEATS;
+use crate::constants::{CHORD_BEATS, NOTE_NAMES};
 use crate::plugin::{SectionDef, SectionKind, StemMask};
 use crate::DrumPattern;
 
@@ -135,7 +135,9 @@ impl Display for SongMetadata {
         writeln!(
             f,
             "root: {} bpm: {} beats: {}",
-            self.root_semitone, self.bpm, self.total_beats
+            NOTE_NAMES[usize::from(self.root_semitone) % 12],
+            self.bpm,
+            self.total_beats
         )?;
         writeln!(
             f,

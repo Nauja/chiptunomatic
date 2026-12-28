@@ -87,6 +87,7 @@ chiptunomatic [FILE] [OPTIONS]
 | Open TUI with file browser | `chiptunomatic` |
 | Export to WAV and exit | `chiptunomatic path/to/file -o out.wav` |
 | Print song metadata and exit | `chiptunomatic path/to/file --info` |
+| Play in lofi mode | `chiptunomatic path/to/file -m lofi` |
 | Play in rock mode | `chiptunomatic path/to/file -m rock` |
 | Play in metal mode | `chiptunomatic path/to/file -m metal` |
 | Play in trap mode | `chiptunomatic path/to/file -m trap` |
@@ -100,7 +101,7 @@ chiptunomatic [FILE] [OPTIONS]
 ```
 -o, --output <FILE>   Write generated audio to a WAV file and exit
     --info            Print metadata for the input file and exit
--m, --mode <MODE>     Music mode: chiptune (default), rock, metal, rap, trap, toy, samba, koto
+-m, --mode <MODE>     Music mode: chiptune (default), lofi, rock, metal, rap, trap, toy, samba, koto
     --volume <FLOAT>  Master playback volume (default: 0.25)
     --muted           Mute master output
     --config <FILE>   Path to a custom config file
@@ -125,6 +126,7 @@ All fields are optional. Uncomment and edit the ones you want to change:
 # Comment out the whole block to enable all modes.
 #modes:
 #  - chiptune
+#  - lofi
 #  - rock
 #  - metal
 #  - rap
@@ -172,7 +174,7 @@ All fields are optional. Uncomment and edit the ones you want to change:
 #  solo: false
 ```
 
-The `modes` list restricts which modes are available in the TUI's mode switcher (`m` / `Shift+M`). If omitted, all modes are enabled. At least one valid mode name must be listed — the CLI exits with an error otherwise.
+The `modes` list restricts which modes are available in the TUI's mode switcher (`m` / `Shift+M`). If omitted, all modes are enabled. At least one valid mode name must be listed — the CLI exits with an error otherwise. It also exits with an error, rather than ignoring the file, when the config cannot be read or `mode` is not one of the enabled modes.
 
 CLI flags (`--volume`, `--muted`, `--mode`) override the config file. Multiple solos are additive — if both `square` and `triangle` are soloed, only those two stems are heard.
 
@@ -180,16 +182,22 @@ CLI flags (`--volume`, `--muted`, `--mode`) override the config file. Multiple s
 
 | Key | Action |
 |---|---|
+| `?` | Show all the keys |
 | `q` / `Esc` | Quit (if a stem button is focused, unfocuses it first) |
-| `Enter` | Play selected file; if already playing, pause / resume |
 | `h` `j` `k` `l` / arrow keys | Navigate the file browser |
 | `Ctrl+h` | Toggle hidden files |
-| `m` | Advance to next music mode (Chiptune → Rock → Metal → …); restarts the current track immediately in the new mode |
-| `Shift+M` | Go back to previous music mode; restarts the current track immediately in the new mode |
-| `Tab` / `Shift+Tab` | Cycle focus forward / backward through the stem M/S buttons |
-| `Space` | Toggle the focused M (mute) or S (solo) button |
+| `Enter` | Play the selected file; if it is already playing, pause / resume |
+| `Space` | Pause / resume, wherever the cursor is |
+| `n` / `p` | Next / previous song of the folder |
+| `,` / `.` | Go back / forward 5 seconds |
+| `a` | Toggle autoplay, which plays the files of the folder one after the other |
+| `m` / `Shift+M` | Next / previous music mode; restarts the current song in the new mode |
+| `+` / `-` | Change the volume |
+| `0` | Mute / unmute |
+| `Tab` / `Shift+Tab` | Cycle focus forward / backward through the stem M/S buttons; `Space` then toggles the focused M (mute) or S (solo) button |
+| `w` | Save the song as `<mode>-<file>.wav` in the current directory, at full volume and with the stems that are not muted. An existing file is never replaced |
 
-The TUI shows real-time waveform charts for all four stems in a 2×2 grid (voice top-left, square top-right, triangle bottom-left, noise bottom-right), a peak bar per stem, a playback progress bar, and a metadata panel (root note, BPM, chord progression, beats, duration).
+The TUI shows the real-time waveform of each stem (square top-left, voice and sfx top-right, triangle bottom-left, noise bottom-right) with its peak level, the progress of the song, and the root note, BPM, chord progression, beats and duration of the current song and of the selected file.
 
 ### From bytes to music
 

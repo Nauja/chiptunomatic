@@ -2,6 +2,8 @@
 
 use chiptunomatic::Sample;
 
+use crate::app::Stem;
+
 /// Rolling waveform buffers for realtime stem visualization (voice, square, triangle, noise, sfx).
 pub(crate) struct StemPlotBuffer {
     voice: Vec<f32>,
@@ -57,40 +59,18 @@ impl StemPlotBuffer {
         }
     }
 
-    pub(crate) fn voice(&self) -> &[f32] {
-        &self.voice
+    pub(crate) fn wave(&self, stem: Stem) -> &[f32] {
+        match stem {
+            Stem::Voice => &self.voice,
+            Stem::Square => &self.square,
+            Stem::Triangle => &self.triangle,
+            Stem::Noise => &self.noise,
+            Stem::Sfx => &self.sfx,
+        }
     }
 
-    pub(crate) fn square(&self) -> &[f32] {
-        &self.square
-    }
-
-    pub(crate) fn triangle(&self) -> &[f32] {
-        &self.triangle
-    }
-
-    pub(crate) fn noise(&self) -> &[f32] {
-        &self.noise
-    }
-
-    pub(crate) fn sfx(&self) -> &[f32] {
-        &self.sfx
-    }
-
-    pub(crate) fn voice_peak(&self) -> f32 {
-        recent_peak(&self.voice, self.peak_window())
-    }
-    pub(crate) fn square_peak(&self) -> f32 {
-        recent_peak(&self.square, self.peak_window())
-    }
-    pub(crate) fn triangle_peak(&self) -> f32 {
-        recent_peak(&self.triangle, self.peak_window())
-    }
-    pub(crate) fn noise_peak(&self) -> f32 {
-        recent_peak(&self.noise, self.peak_window())
-    }
-    pub(crate) fn sfx_peak(&self) -> f32 {
-        recent_peak(&self.sfx, self.peak_window())
+    pub(crate) fn peak(&self, stem: Stem) -> f32 {
+        recent_peak(self.wave(stem), self.peak_window())
     }
 
     /// Window size for level metering: ~25 ms worth of samples.

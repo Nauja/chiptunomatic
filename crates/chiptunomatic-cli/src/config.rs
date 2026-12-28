@@ -11,6 +11,7 @@ const DEFAULT_CONFIG: &str = "\
 # Comment out the whole block to enable all modes.
 #modes:
 #  - chiptune
+#  - lofi
 #  - rock
 #  - metal
 #  - rap
@@ -66,12 +67,12 @@ pub struct StemConfig {
     pub solo: Option<bool>,
 }
 
-impl Into<StemOutput> for StemConfig {
-    fn into(self) -> StemOutput {
-        StemOutput {
-            volume: self.volume.unwrap_or(1.0),
-            muted: self.muted.unwrap_or(false),
-            solo: self.solo.unwrap_or(false),
+impl From<StemConfig> for StemOutput {
+    fn from(config: StemConfig) -> Self {
+        Self {
+            volume: config.volume.unwrap_or(1.0),
+            muted: config.muted.unwrap_or(false),
+            solo: config.solo.unwrap_or(false),
         }
     }
 }
@@ -111,22 +112,54 @@ impl Config {
         let _ = std::fs::write(&path, DEFAULT_CONFIG);
     }
 
-    /// Load from the well-known default path, silently returning defaults on any error.
-    pub fn load() -> Self {
-        let Some(path) = Self::config_path() else {
-            return Config::default();
-        };
-        let Ok(content) = std::fs::read_to_string(&path) else {
-            return Config::default();
-        };
-        serde_yaml::from_str(&content).unwrap_or_default()
+    /// Load from the well-known default path. Only a missing file gives the defaults: ignoring a
+    /// mistake would silently drop all the other settings.
+    pub fn load() -> anyhow::Result<Self> {
+        match Self::config_path() {
+            Some(path) if path.exists() => Self::load_from(&path),
+            _ => Ok(Config::default()),
+        }
     }
 
     /// Load from an explicit path, returning an error if the file cannot be read or parsed.
     pub fn load_from(path: &Path) -> anyhow::Result<Self> {
         let content = std::fs::read_to_string(path)
             .map_err(|e| anyhow::anyhow!("cannot read config '{}': {e}", path.display()))?;
-        serde_yaml::from_str(&content)
+        Self::parse(&content)
             .map_err(|e| anyhow::anyhow!("cannot parse config '{}': {e}", path.display()))
+    }
+
+    /// The default file only has comments, which is not a mistake
+    fn parse(content: &str) -> Result<Self, serde_yaml::Error> {
+        Ok(serde_yaml::from_str::<Option<Self>>(content)?.unwrap_or_default())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_file_is_valid_and_lists_every_mode() {
+        let config = Config::parse(DEFAULT_CONFIG).unwrap();
+        assert!(config.modes.is_none() && config.volume.is_none());
+
+        let uncommented: String = DEFAULT_CONFIG
+            .lines()
+            .skip_while(|l| *l != "#modes:")
+            .filter(|l| !l.starts_with("# ") || l.starts_with("#  -"))
+            .map(|l| format!("{}\n", l.trim_start_matches('#')))
+            .collect();
+        let config = Config::parse(&uncommented).unwrap();
+        let engine = chiptunomatic::Chiptunomatic::default().with_default_plugins();
+        assert_eq!(config.modes.unwrap(), engine.modes_string());
+        assert_eq!(config.volume, Some(0.25));
+    }
+
+    #[test]
+    fn mistakes_are_reported() {
+        assert!(Config::parse("volume: [oops").is_err());
+        assert!(Config::parse("volume: loud").is_err());
+        assert_eq!(Config::parse("").unwrap().volume, None);
     }
 }
