@@ -270,7 +270,14 @@ export async function runChiptunomaticGeneration(
       reject(e);
     };
 
-    const onAbort = () => bail(new DOMException("Aborted", "AbortError"));
+    const onAbort = () => {
+      bail(new DOMException("Aborted", "AbortError"));
+      // The worker cannot be interrupted, and would delay the next song until it is done
+      if (worker === w && pendingById.size === 0 && pendingModesById.size === 0) {
+        w.terminate();
+        worker = null;
+      }
+    };
 
     if (ac) {
       ac.addEventListener("abort", onAbort);

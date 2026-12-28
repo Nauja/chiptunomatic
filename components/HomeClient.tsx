@@ -2,43 +2,82 @@
 
 import { useState, useRef, useCallback, useEffect } from "react";
 import { Row, Col } from "react-bootstrap";
-import {
-  ChiptunomaticGenerationError,
-  getMusicModes,
-  runChiptunomaticGeneration,
-  type ChiptuneSongInfo,
-} from "@/lib/chiptune-wasm";
+import Playlist from "@/components/Playlist";
+import { getMusicModes } from "@/lib/chiptune-wasm";
+import { formatTime } from "@/lib/format-time";
+import { songKey, useSongs, type Song, type Track } from "@/lib/use-songs";
 
-function formatTime(s: number): string {
-  if (!isFinite(s) || s < 0) return "00:00";
-  const m = Math.floor(s / 60);
-  const sec = Math.floor(s % 60);
-  return `${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
+type Loop = "off" | "all" | "one";
+
+const LOOP_LABELS: Record<Loop, string> = {
+  off: "Loop: off",
+  all: "Loop: whole playlist",
+  one: "Loop: this song",
+};
+
+/** Track played after another one, skipping those known to be broken. */
+function trackAfter(
+  tracks: Track[],
+  index: number,
+  loop: Loop,
+  isBroken: (track: Track) => boolean,
+): Track | null {
+  if (index < 0) return null;
+  const following = tracks.slice(index + 1);
+  if (loop === "all") following.push(...tracks.slice(0, index));
+  return following.find((track) => !isBroken(track)) ?? null;
 }
 
 export default function HomeClient() {
-  const [file, setFile] = useState<File | null>(null);
-  const [status, setStatus] = useState<
-    "idle" | "generating" | "ready" | "error"
-  >("idle");
-  const [errorMsg, setErrorMsg] = useState("");
-  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [tracks, setTracks] = useState<Track[]>([]);
+  const [currentId, setCurrentId] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(0.25);
-  const [loop, setLoop] = useState(false);
+  const [loop, setLoop] = useState<Loop>("off");
   const [mode, setMode] = useState('chiptune');
   const [modeNames, setModeNames] = useState<string[] | null>(null);
-  const [songInfo, setSongInfo] = useState<ChiptuneSongInfo | null>(null);
-  const [metaPending, setMetaPending] = useState(false);
-  const [metaError, setMetaError] = useState("");
-
   const audioRef = useRef<HTMLAudioElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const progressTrackRef = useRef<HTMLDivElement>(null);
+  const nextTrackId = useRef(1);
+  /** Whether the current track has to play as soon as it is generated. */
+  const wantPlay = useRef(false);
+
+  const isPlaylist = tracks.length > 1;
+  const currentIndex = tracks.findIndex((track) => track.id === currentId);
+  const current = currentIndex >= 0 ? tracks[currentIndex] : null;
+  const file = current?.file ?? null;
+  // Looping over a single song is left to the audio element, which leaves no gap
+  const loopSong = loop === "one" || (loop === "all" && !isPlaylist);
+
+  const findNext = (known: Record<string, Song | undefined>) =>
+    trackAfter(
+      tracks,
+      currentIndex,
+      loop,
+      (track) => !!known[songKey(track, mode)]?.error,
+    );
+  // The next song is generated in advance
+  const songs = useSongs(
+    (known) =>
+      [current, loopSong ? null : findNext(known)].filter(
+        (track): track is Track => track !== null,
+      ),
+    mode,
+  );
+  const next = findNext(songs);
+
+  const song = current ? songs[songKey(current, mode)] : undefined;
+  const songInfo = song?.info ?? null;
+  const audioUrl = song?.url ?? null;
+  const metaError = song?.error?.phase === "metadata" ? song.error.message : "";
+  const errorMsg = song?.error?.phase === "wav" ? song.error.message : "";
+  const metaPending = !!current && !songInfo && !song?.error;
+  const generating = !!songInfo && !audioUrl && !song?.error;
 
   useEffect(() => {
     getMusicModes().then((names) => {
@@ -47,150 +86,126 @@ export default function HomeClient() {
   }, []);
 
   useEffect(() => {
-    if (audioRef.current) {
-      audioRef.current.volume = volume;
-      audioRef.current.loop = loop;
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [audioUrl]);
+    if (audioRef.current) audioRef.current.volume = volume;
+  }, [volume]);
 
+  // The audio element is the same for all the songs: browsers let it start the next one by
+  // itself because the user started the first one.
   useEffect(() => {
     const audio = audioRef.current;
-    if (!audio || !audioUrl) return;
-
-    const onTimeUpdate = () => {
-      setCurrentTime(audio.currentTime);
-      if (audio.duration)
-        setProgress((audio.currentTime / audio.duration) * 100);
-    };
-    const onLoaded = () => setDuration(audio.duration);
-    const onPlay = () => setPlaying(true);
-    const onPause = () => setPlaying(false);
-    const onEnded = () => {
-      setPlaying(false);
-      setProgress(0);
-      if (audio) audio.currentTime = 0;
-    };
-
-    audio.addEventListener("timeupdate", onTimeUpdate);
-    audio.addEventListener("loadedmetadata", onLoaded);
-    audio.addEventListener("play", onPlay);
-    audio.addEventListener("pause", onPause);
-    audio.addEventListener("ended", onEnded);
-    return () => {
-      audio.removeEventListener("timeupdate", onTimeUpdate);
-      audio.removeEventListener("loadedmetadata", onLoaded);
-      audio.removeEventListener("play", onPlay);
-      audio.removeEventListener("pause", onPause);
-      audio.removeEventListener("ended", onEnded);
-    };
-  }, [audioUrl]);
-
-  useEffect(() => {
-    if (!file) {
-      setSongInfo(null);
-      setMetaError("");
-      setMetaPending(false);
+    if (!audio) return;
+    if (!audioUrl) {
+      if (audio.hasAttribute("src")) {
+        audio.removeAttribute("src");
+        audio.load();
+      }
       return;
     }
+    audio.src = audioUrl;
+    if (wantPlay.current) audio.play().catch(() => {});
+  }, [audioUrl]);
 
-    setAudioUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return null;
-    });
-    setStatus("idle");
-    setPlaying(false);
-    setProgress(0);
-    setCurrentTime(0);
-    setDuration(0);
+  // Do not stop the playlist on a file that cannot be played
+  const nextId = next?.id ?? null;
+  const broken = !!song?.error;
+  useEffect(() => {
+    if (broken && wantPlay.current && nextId !== null) setCurrentId(nextId);
+  }, [broken, nextId]);
 
-    let cancelled = false;
-    const ac = new AbortController();
-
-    setMetaPending(true);
-    setSongInfo(null);
-    setMetaError("");
-    setErrorMsg("");
-
-    void (async () => {
-      try {
-        const wav = await runChiptunomaticGeneration(
-          file,
-          (info) => {
-            if (cancelled) return;
-            setSongInfo(info);
-            setMetaPending(false);
-            setStatus("generating");
-          },
-          { signal: ac.signal, mode },
-        );
-        if (cancelled) return;
-        const blob = new Blob([new Uint8Array(wav)], { type: "audio/wav" });
-        setAudioUrl(URL.createObjectURL(blob));
-        setStatus("ready");
-      } catch (err: unknown) {
-        if (cancelled) return;
-        if (err instanceof DOMException && err.name === "AbortError") return;
-
-        const msg =
-          err instanceof Error
-            ? err.message
-            : "generation failed unknown error";
-
-        if (
-          err instanceof ChiptunomaticGenerationError &&
-          err.phase === "wav"
-        ) {
-          setStatus("error");
-          setErrorMsg(msg);
-          return;
-        }
-
-        setSongInfo(null);
-        setMetaPending(false);
-        setMetaError(msg);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-      ac.abort();
-    };
-  }, [file, mode]);
-
-  const applyFile = useCallback(
-    (f: File) => {
-      if (audioUrl) URL.revokeObjectURL(audioUrl);
-      setAudioUrl(null);
-      setFile(f);
-      setSongInfo(null);
-      setMetaError("");
-      setMetaPending(true);
-      setStatus("idle");
-      setErrorMsg("");
-      setPlaying(false);
-      setProgress(0);
-      setCurrentTime(0);
-      setDuration(0);
-    },
-    [audioUrl],
-  );
+  const addFiles = useCallback((files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const added = Array.from(files, (f) => ({
+      id: nextTrackId.current++,
+      file: f,
+    }));
+    setTracks((prev) => [...prev, ...added]);
+    setCurrentId((id) => id ?? added[0].id);
+  }, []);
 
   const handleDrop = useCallback(
     (e: React.DragEvent) => {
       e.preventDefault();
       setDragOver(false);
-      const f = e.dataTransfer.files[0];
-      if (f) applyFile(f);
+      addFiles(e.dataTransfer.files);
     },
-    [applyFile],
+    [addFiles],
   );
+
+  const playTrack = (track: Track) => {
+    const audio = audioRef.current;
+    // A broken track is only selected, to show what is wrong
+    wantPlay.current = !songs[songKey(track, mode)]?.error;
+    if (track.id !== currentId) {
+      setCurrentId(track.id);
+    } else if (audio && audioUrl) {
+      audio.currentTime = 0;
+      audio.play().catch(() => {});
+    }
+  };
+
+  const removeTrack = (track: Track) => {
+    const left = tracks.filter((t) => t.id !== track.id);
+    if (track.id === currentId) {
+      // The following one takes its place
+      const replacement = left[Math.min(currentIndex, left.length - 1)];
+      if (!replacement) wantPlay.current = false;
+      setCurrentId(replacement?.id ?? null);
+    }
+    setTracks(left);
+  };
+
+  const clearTracks = () => {
+    wantPlay.current = false;
+    setTracks([]);
+    setCurrentId(null);
+  };
+
+  /** Move without changing whether music is playing. */
+  const skipTo = (track: Track | null) => {
+    if (track) setCurrentId(track.id);
+  };
+
+  const goBack = () => {
+    const audio = audioRef.current;
+    const previous =
+      tracks[currentIndex - 1] ??
+      (loop === "all" ? tracks[tracks.length - 1] : null);
+    // Like other players: first go back to the start of the song
+    if (audio && (audio.currentTime > 3 || !previous)) audio.currentTime = 0;
+    else skipTo(previous);
+  };
+
+  const handleEnded = () => {
+    if (next) {
+      setCurrentId(next.id);
+      return;
+    }
+    wantPlay.current = false;
+    if (audioRef.current) audioRef.current.currentTime = 0;
+    setProgress(0);
+  };
+
+  const resetPosition = () => {
+    setPlaying(false);
+    setProgress(0);
+    setCurrentTime(0);
+    setDuration(0);
+  };
+
+  const changeMode = (name: string) => {
+    wantPlay.current = false;
+    setMode(name);
+  };
 
   const togglePlay = () => {
     const audio = audioRef.current;
     if (!audio) return;
-    if (playing) audio.pause();
-    else audio.play();
+    if (playing) {
+      audio.pause();
+    } else {
+      wantPlay.current = true;
+      audio.play().catch(() => {});
+    }
   };
 
   const seekOnClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -201,16 +216,14 @@ export default function HomeClient() {
     audio.currentTime = ((e.clientX - rect.left) / rect.width) * audio.duration;
   };
 
-  const toggleLoop = () => {
-    const next = !loop;
-    setLoop(next);
-    if (audioRef.current) audioRef.current.loop = next;
+  const cycleLoop = () => {
+    const order: Loop[] = isPlaylist ? ["off", "all", "one"] : ["off", "one"];
+    const shown = !isPlaylist && loop === "all" ? "one" : loop;
+    setLoop(order[(order.indexOf(shown) + 1) % order.length]);
   };
 
   const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const v = Number(e.target.value);
-    setVolume(v);
-    if (audioRef.current) audioRef.current.volume = v;
+    setVolume(Number(e.target.value));
   };
 
   return (
@@ -257,34 +270,41 @@ export default function HomeClient() {
                     <input
                       ref={fileInputRef}
                       type="file"
+                      multiple
                       style={{ display: "none" }}
                       onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) applyFile(f);
+                        addFiles(e.target.files);
+                        // So that the same file can be picked again
+                        e.target.value = "";
                       }}
                     />
-                    {file ? (
-                      <div className="file-info text-center">
-                        <span className="file-icon d-block">▪</span>
-                        <span className="file-name d-block">{file.name}</span>
-                        <span className="file-size d-block">
-                          ({(file.size / 1024).toFixed(1)} KB)
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="drop-prompt text-center">
-                        <span className="drop-icon d-block">▒▒▒</span>
-                        <span className="drop-label d-block">
-                          DROP ANY FILE HERE
-                        </span>
-                        <span className="drop-sub d-block">
-                          or click to browse
-                        </span>
-                      </div>
-                    )}
+                    <div className="drop-prompt text-center">
+                      <span className="drop-icon d-block">▒▒▒</span>
+                      <span className="drop-label d-block">
+                        {isPlaylist ? "DROP MORE FILES" : "DROP ANY FILES HERE"}
+                      </span>
+                      <span className="drop-sub d-block">or click to browse</span>
+                    </div>
                   </div>
                 </Col>
               </Row>
+
+              {tracks.length > 0 && (
+                <Row className="gx-0 mb-3">
+                  <Col xs={12}>
+                    <Playlist
+                      tracks={tracks}
+                      currentId={currentId}
+                      playing={playing}
+                      songs={songs}
+                      mode={mode}
+                      onSelect={playTrack}
+                      onRemove={removeTrack}
+                      onClear={clearTracks}
+                    />
+                  </Col>
+                </Row>
+              )}
 
               {file && (metaPending || songInfo || metaError) && (
                 <Row className="gx-0 mb-3">
@@ -340,7 +360,7 @@ export default function HomeClient() {
                       <select
                         className="mode-select"
                         value={mode}
-                        onChange={(e) => setMode(e.target.value)}
+                        onChange={(e) => changeMode(e.target.value)}
                         aria-label="Music mode"
                       >
                         {modeNames.map((name) => (
@@ -355,7 +375,7 @@ export default function HomeClient() {
               )}
 
               {/* Loading bar */}
-              {status === "generating" && (
+              {generating && (
                 <Row className="gx-0 mb-3">
                   <Col xs={12}>
                     <div className="loading-section">
@@ -380,7 +400,7 @@ export default function HomeClient() {
               )}
 
               {/* Error */}
-              {status === "error" && (
+              {errorMsg && (
                 <Row className="gx-0 mb-3">
                   <Col xs={12}>
                     <div className="error-box">✖ ERROR: {errorMsg}</div>
@@ -389,22 +409,40 @@ export default function HomeClient() {
               )}
 
               {/* Player */}
+              {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
+              <audio
+                ref={audioRef}
+                preload="metadata"
+                loop={loopSong}
+                onTimeUpdate={(e) => {
+                  const audio = e.currentTarget;
+                  setCurrentTime(audio.currentTime);
+                  if (audio.duration)
+                    setProgress((audio.currentTime / audio.duration) * 100);
+                }}
+                onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
+                onPlay={() => setPlaying(true)}
+                onPause={(e) => {
+                  setPlaying(false);
+                  // Also sent at the end of a song, when the next one has to play
+                  if (!e.currentTarget.ended) wantPlay.current = false;
+                }}
+                onEnded={handleEnded}
+                onEmptied={resetPosition}
+              />
               {audioUrl && (
                 <Row className="gx-0 mb-3">
                   <Col xs={12}>
                     <div className="player">
-                      {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-                      <audio
-                        ref={audioRef}
-                        src={audioUrl}
-                        preload="metadata"
-                      />
-
                       <Row className="gx-0 mb-2">
                         <Col xs={12}>
                           <div className="player-header d-flex align-items-center">
                             <span className="note-icon">♪</span>
-                            <span>CHIPTUNE READY</span>
+                            <span className="player-title">
+                              {isPlaylist
+                                ? `${currentIndex + 1}/${tracks.length} ${file?.name}`
+                                : "CHIPTUNE READY"}
+                            </span>
                           </div>
                         </Col>
                       </Row>
@@ -412,17 +450,42 @@ export default function HomeClient() {
                       <Row className="gx-0 mb-2">
                         <Col xs={12}>
                           <div className="player-controls d-flex align-items-center">
-                            <button className="btn-play" onClick={togglePlay}>
+                            {isPlaylist && (
+                              <button
+                                className="btn-play"
+                                onClick={goBack}
+                                aria-label="Previous song"
+                              >
+                                ◀◀
+                              </button>
+                            )}
+
+                            <button
+                              className="btn-play"
+                              onClick={togglePlay}
+                              aria-label={playing ? "Pause" : "Play"}
+                            >
                               {playing ? "[❙❙]" : "[▶]"}
                             </button>
 
+                            {isPlaylist && (
+                              <button
+                                className="btn-play"
+                                onClick={() => skipTo(next)}
+                                disabled={!next}
+                                aria-label="Next song"
+                              >
+                                ▶▶
+                              </button>
+                            )}
+
                             <button
-                              className={`btn-loop${loop ? " btn-loop--on" : ""}`}
-                              onClick={toggleLoop}
-                              aria-label="Toggle loop"
-                              aria-pressed={loop}
+                              className={`btn-loop${loop !== "off" ? " btn-loop--on" : ""}`}
+                              onClick={cycleLoop}
+                              aria-label={LOOP_LABELS[loop]}
+                              title={LOOP_LABELS[loop]}
                             >
-                              ↻
+                              ↻{isPlaylist && loop === "one" ? "1" : ""}
                             </button>
 
                             <div

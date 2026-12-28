@@ -25,7 +25,7 @@ The project is a Rust workspace with three crates and a Next.js web UI:
 
 ## Demo
 
-The web app runs entirely in your browser — no file is ever uploaded. Drop any file, get a chiptune, download the WAV.
+The web app runs entirely in your browser — no file is ever uploaded. Drop any file, get a chiptune, download the WAV. Drop several files to play them one after the other as a playlist.
 
 **https://nauja.github.io/chiptunomatic**
 
