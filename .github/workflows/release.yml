@@ -71,6 +71,7 @@ jobs:
     needs: [publish]
     if: ${{ always() && (needs.publish.result == 'success' || needs.publish.result == 'skipped') }}
     runs-on: ubuntu-latest
+    environment: release
     steps:
       - uses: actions/checkout@v5
 

@@ -194,7 +194,6 @@ This calls `load_song_metadata_from_path` and streams synthesis internally; no l
 |---|---|---|
 | `std` | yes | Enables `std`-dependent APIs (`SampleReader`, path helpers, `StdRandom`) |
 | `wav` | yes | Enables `file_to_wav` via the `hound` crate (requires `std`) |
-| `arpeggio` | yes | Enables the `Arpeggiator` for chord note expansion |
 | `js` | no | Wires `getrandom`'s JS backend for `wasm32-unknown-unknown` in a JS host |
 
 ## Constants

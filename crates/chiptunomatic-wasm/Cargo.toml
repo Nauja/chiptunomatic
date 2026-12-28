@@ -3,6 +3,9 @@ name = "chiptunomatic-wasm"
 version = "0.1.0"
 edition = "2021"
 license = "AGPL-3.0"
+keywords = ["chiptune", "music", "wasm", "synthesizer", "audio"]
+categories = ["wasm", "multimedia::audio"]
+readme = "README.md"
 repository = "https://github.com/Nauja/chiptunomatic"
 homepage = "https://github.com/Nauja/chiptunomatic"
 description = "WebAssembly bindings for chiptunomatic (incremental synthesis for JS)"
@@ -11,7 +14,7 @@ description = "WebAssembly bindings for chiptunomatic (incremental synthesis for
 crate-type = ["cdylib"]
 
 [dependencies]
-chiptunomatic = { path = "../chiptunomatic", default-features = false, features = [
+chiptunomatic = { version = "0.4.0", path = "../chiptunomatic", default-features = false, features = [
     "js",
     "std",
 ] }

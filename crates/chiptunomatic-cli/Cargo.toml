@@ -3,6 +3,10 @@ name = "chiptunomatic-cli"
 version = "0.4.0"
 edition = "2021"
 license = "AGPL-3.0"
+keywords = ["chiptune", "music", "player", "tui", "audio"]
+categories = ["command-line-utilities", "multimedia::audio"]
+readme = "README.md"
+description = "Terminal player that turns any file into a chiptune, with WAV export"
 homepage = "https://github.com/Nauja/chiptunomatic"
 repository = "https://github.com/Nauja/chiptunomatic"
 
@@ -12,7 +16,7 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = "1.0.102"
-chiptunomatic = { path = "../chiptunomatic" }
+chiptunomatic = { version = "0.4.0", path = "../chiptunomatic" }
 clap = { version = "4", features = ["derive"] }
 cli-log = "2.1.0"
 crossterm = "0.29"
