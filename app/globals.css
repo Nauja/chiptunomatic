@@ -175,15 +175,15 @@ main > .row {
   font-size: 15px;
   color: var(--ink-dim);
   text-align: center;
-  opacity: 0.75;
+  opacity: 1;
   padding-top: 20px;
 }
 
 .version {
   font-size: 7px;
-  color: var(--ink-dim);
+  color: var(--ink);
   letter-spacing: 1px;
-  opacity: 0.6;
+  opacity: 1;
   text-align: center;
 }
 
@@ -735,7 +735,7 @@ main > .row {
 .cli-section-heading {
   font-size: 9px;
   letter-spacing: 1.5px;
-  color: var(--orange-deep);
+  color: #a63208;
   margin-top: 20px;
 }
 
@@ -765,7 +765,7 @@ main > .row {
   border-bottom: 1px solid rgba(0, 0, 0, 0.35);
   font-size: 7px;
   letter-spacing: 0.6px;
-  color: rgba(255, 237, 213, 0.35);
+  color: #d7c7ae;
   user-select: none;
 }
 
@@ -826,7 +826,9 @@ main > .row {
   height: 100%;
 
   a {
-    text-decoration: none;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 2px;
     color: #3e655f;
   }
 }
