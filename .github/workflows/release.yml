@@ -41,7 +41,7 @@ jobs:
 
       - name: Download artifacts from specified build run
         if: ${{ inputs.build_run_id != '' }}
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           path: release-assets
           pattern: '*'
@@ -51,7 +51,7 @@ jobs:
 
       - name: Download artifacts from current workflow run
         if: ${{ inputs.build_run_id == '' }}
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           path: release-assets
           pattern: '*'
