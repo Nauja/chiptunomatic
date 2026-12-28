@@ -1,35 +1,55 @@
 import type { ChiptuneSongInfo } from './chiptunomatic-types';
 
+/** Where the engine is served from. */
+export interface EngineHrefs {
+  script: string;
+  wasm: string;
+}
+
 /** Main thread → worker. */
-export type MainWorkerMessage = MainGenerateMessage | MainGetModesMessage;
+export type MainWorkerMessage =
+  | MainGenerateMessage
+  | MainCancelMessage
+  | MainGetModesMessage;
 
 export interface MainGenerateMessage {
   type: 'generate';
   id: number;
-  wasmScriptHref: string;
-  fileName: string;
-  buffer: ArrayBuffer;
+  engine: EngineHrefs;
+  /** Read little by little by the worker. */
+  file: File;
   /** Plugin mode name, e.g. `"chiptune"`, `"lofi"`, `"rock"`, … */
   mode: string;
+}
+
+/** Stop a generation. The worker does not reply. */
+export interface MainCancelMessage {
+  type: 'cancel';
+  id: number;
 }
 
 export interface MainGetModesMessage {
   type: 'get_modes';
   id: number;
-  wasmScriptHref: string;
+  engine: EngineHrefs;
 }
 
-/** Worker → main: progressive WAV is shipped as PCM chunks, then finalized on [`wav_end`]. */
-export type WorkerGenerateReply =
-  | { type: 'metadata'; id: number; info: ChiptuneSongInfo }
+/**
+ * What failed: the `engine` could not be loaded or crashed, which may work the next time, or it
+ * refused this file (`metadata`), or the audio could not be generated (`wav`).
+ */
+export type ErrorPhase = 'engine' | 'metadata' | 'wav';
+
+/** Worker → main: `start`, then the audio as `pcm` chunks, then `end`; or `error` at any time. */
+export type WorkerReply =
   | {
-      type: 'wav_begin';
+      type: 'start';
       id: number;
+      info: ChiptuneSongInfo;
       sampleRateHz: number;
-      /** Hint for UX / buffer sizing (estimated from song metadata). May exceed actual PCM. */
-      pcmSampleCapacityHint: number;
     }
-  | { type: 'wav_pcm_chunk'; id: number; pcm: ArrayBuffer }
-  | { type: 'wav_end'; id: number; totalPcmSamples: number }
-  | { type: 'error'; id: number; phase: 'metadata' | 'wav'; message: string }
+  /** Interleaved stereo 16-bit little-endian samples. */
+  | { type: 'pcm'; id: number; pcm: ArrayBuffer }
+  | { type: 'end'; id: number }
+  | { type: 'error'; id: number; phase: ErrorPhase; message: string }
   | { type: 'modes'; id: number; names: string[] };

@@ -592,22 +592,70 @@ main > .row {
   border-color: var(--amber);
 }
 
-.progress-track {
+.seek-slider {
+  /* Played, then composed, then still to come */
+  --seek-track: linear-gradient(
+    90deg,
+    var(--orange) var(--pos, 0%),
+    #fbd9a5 var(--pos, 0%),
+    #fbd9a5 var(--ready, 100%),
+    #fffdfb var(--ready, 100%)
+  );
+  -webkit-appearance: none;
+  appearance: none;
   flex: 1;
-  height: 8px;
-  background: #fffdfb;
-  border: 1px solid var(--outline);
-  border-radius: 2px;
-  overflow: hidden;
+  min-width: 0;
+  height: 16px;
+  background: transparent;
   cursor: pointer;
+  outline: none;
+  padding: 0;
+  margin: 0;
 }
 
-.progress-fill {
-  height: 100%;
-  min-width: 0;
+.seek-slider::-webkit-slider-runnable-track {
+  height: 8px;
+  border: 1px solid var(--outline);
+  border-radius: 2px;
+  background: var(--seek-track);
+}
+
+.seek-slider::-moz-range-track {
+  height: 6px;
+  border: 1px solid var(--outline);
+  border-radius: 2px;
+  background: var(--seek-track);
+}
+
+.seek-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 8px;
+  height: 14px;
+  margin-top: -4px;
   border-radius: 1px;
-  background: linear-gradient(90deg, var(--gold), var(--orange));
-  transition: width 100ms linear;
+  background: linear-gradient(180deg, var(--gold), var(--amber));
+  border: 1px solid var(--outline);
+  box-shadow: 1px 1px 0 var(--shadow);
+}
+
+.seek-slider::-moz-range-thumb {
+  width: 6px;
+  height: 12px;
+  border-radius: 1px;
+  background: linear-gradient(180deg, var(--gold), var(--amber));
+  border: 1px solid var(--outline);
+  box-shadow: 1px 1px 0 var(--shadow);
+}
+
+.seek-slider:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--orange);
+  outline-offset: 1px;
+}
+
+.seek-slider:focus-visible::-moz-range-thumb {
+  outline: 2px solid var(--orange);
+  outline-offset: 1px;
 }
 
 .time-display {
@@ -718,6 +766,23 @@ main > .row {
 
 .btn-download:active {
   filter: brightness(0.95);
+}
+
+.btn-download--wait {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.btn-retry {
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  background: none;
+  color: inherit;
+  padding: 2px 6px;
+  margin-left: 6px;
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  cursor: pointer;
 }
 
 .cli-section {
@@ -1053,7 +1118,7 @@ main > .row {
     flex-wrap: wrap;
   }
 
-  .player-controls .progress-track {
+  .player-controls .seek-slider {
     order: 1;
     flex: 1 0 100%;
   }

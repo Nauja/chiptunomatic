@@ -47,7 +47,7 @@ export interface IncrementalSynthesizerStatics {
 
 /** Shape of wasm-pack `--target web` glue (`public/chiptunomatic-wasm/chiptunomatic_wasm.js`). */
 export interface ChiptunomaticWasmModule {
-  default: (moduleOrPath?: unknown) => Promise<void>;
+  default: (init: { module_or_path: string }) => Promise<unknown>;
   chiptuneSampleRate(): number;
   IncrementalSynthesizer: IncrementalSynthesizerStatics;
   createSongMetadataFromString(

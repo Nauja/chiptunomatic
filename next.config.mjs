@@ -1,5 +1,6 @@
 import { readFileSync, existsSync } from 'fs';
 import { execSync } from 'child_process';
+import { createHash } from 'crypto';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 
@@ -9,6 +10,12 @@ const cargoToml = readFileSync(
   'utf8',
 );
 const crateVersion = cargoToml.match(/^version\s*=\s*"([^"]+)"/m)?.[1] ?? '0.0.0';
+
+// Part of the address of the engine, so that browsers do not keep an old one after a release
+const enginePath = resolve(__dirname, 'public/chiptunomatic-wasm/chiptunomatic_wasm_bg.wasm');
+const engineVersion = existsSync(enginePath)
+  ? createHash('sha256').update(readFileSync(enginePath)).digest('hex').slice(0, 12)
+  : crateVersion;
 
 const cliHelpCandidates = [
   process.env.CHIPTUNOMATIC_BIN,
@@ -43,6 +50,7 @@ const nextConfig = {
   env: {
     NEXT_PUBLIC_BASE_PATH: basePath,
     NEXT_PUBLIC_CRATE_VERSION: crateVersion,
+    NEXT_PUBLIC_ENGINE_VERSION: engineVersion,
     NEXT_PUBLIC_CLI_HELP: cliHelpOutput,
     NEXT_PUBLIC_CLI_GIF_URL: process.env.NEXT_PUBLIC_CLI_GIF_URL ?? '',
     NEXT_PUBLIC_DOWNLOAD_LINUX_URL: process.env.NEXT_PUBLIC_DOWNLOAD_LINUX_URL ?? '',

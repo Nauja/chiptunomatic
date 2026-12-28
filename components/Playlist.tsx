@@ -1,13 +1,13 @@
 "use client";
 
 import { formatTime } from "@/lib/format-time";
-import { songKey, type Song, type Track } from "@/lib/use-songs";
+import { songKey, type Songs, type Track } from "@/lib/use-songs";
 
 interface PlaylistProps {
   tracks: Track[];
   currentId: number | null;
   playing: boolean;
-  songs: Record<string, Song | undefined>;
+  songs: Songs;
   mode: string;
   onSelect: (track: Track) => void;
   onRemove: (track: Track) => void;
