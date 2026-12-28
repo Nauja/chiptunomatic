@@ -7,9 +7,12 @@ use dyn_clone::DynClone;
 
 use crate::random::Random;
 use crate::synth::{envelope, midi_to_hz, vibrato_sine};
-use crate::{constants::PENTATONIC_MINOR, BassNote, DrumPattern, DrumStep, MelodyNote, StemSample};
+use crate::{
+    constants::PENTATONIC_MINOR, BassNote, ChordNote, DrumPattern, DrumStep, MelodyNote, StemSample,
+};
 
 pub mod chiptune;
+mod instruments;
 pub mod koto;
 pub mod lofi;
 pub mod medieval;
@@ -56,16 +59,119 @@ impl Default for StemMask {
     }
 }
 
-/// One entry in a plugin's repeating song-structure table.
+/// Role of a section. Sections of the same kind share their melodic theme.
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SectionKind {
+    Intro,
+    #[default]
+    Verse,
+    PreChorus,
+    Chorus,
+    Bridge,
+    Outro,
+}
+
+/// One entry in a plugin's song-structure table.
 #[derive(Default, Debug, Clone, Copy, PartialEq)]
 pub struct SectionDef {
-    /// Length of this section in beats.
+    pub kind: SectionKind,
+    /// Length of this section in beats (rounded up to whole 4-beat bars).
     pub beats: u64,
     /// Which stems are audible during this section.
     pub stems: StemMask,
     /// Seconds of silence inserted after this section ends.
     pub silence_after: f64,
 }
+
+/// What a bass note plays relative to the current chord.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BassTone {
+    Root,
+    Fifth,
+    Octave,
+    /// Scale tone next to the root of the following chord, leading into it.
+    Approach,
+    Rest,
+}
+
+/// One bar of bass: `(length in sixteenths, tone)`, lengths adding up to 16.
+pub type BassPattern = &'static [(u8, BassTone)];
+
+/// Amount of echo and reverb, from 0 (dry) to 1.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Space {
+    pub echo: f32,
+    pub reverb: f32,
+}
+
+/// Chord built on a scale degree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChordShape {
+    /// What follows the root in the name of the chord, e.g. `m9`.
+    pub suffix: &'static str,
+    /// Notes to play, in semitones above the root. The bass already plays the root.
+    pub intervals: [u8; 4],
+}
+
+/// Wear of an old tape machine, applied to the whole mix.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Tape {
+    /// Slow pitch drift, as a fraction of the pitch.
+    pub wow: f64,
+    /// Fast pitch drift, as a fraction of the pitch.
+    pub flutter: f64,
+    /// Frequency in Hz above which the sound is dulled.
+    pub cutoff: f64,
+    /// Saturation, 1 being gentle.
+    pub drive: f32,
+    /// How much the kick pushes the other stems down, from 0 to 1.
+    pub duck: f32,
+}
+
+/// How the mix evolves within a section.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Shape {
+    /// Volume, 1 leaving it unchanged.
+    pub volume: f32,
+    /// Factor applied to [`Tape::cutoff`].
+    pub brightness: f64,
+}
+
+impl Default for Shape {
+    fn default() -> Self {
+        Self {
+            volume: 1.0,
+            brightness: 1.0,
+        }
+    }
+}
+
+/// Gain of each stem, 1 leaving it unchanged.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Levels {
+    pub voice: f32,
+    pub melody: f32,
+    pub bass: f32,
+    pub drums: f32,
+    pub sfx: f32,
+}
+
+impl Default for Levels {
+    fn default() -> Self {
+        Self {
+            voice: 1.0,
+            melody: 1.0,
+            bass: 1.0,
+            drums: 1.0,
+            sfx: 1.0,
+        }
+    }
+}
+
+/// Bits of a [`Plugin::drum_fills`] step.
+pub const FILL_KICK: u8 = 1;
+pub const FILL_SNARE: u8 = 2;
+pub const FILL_HAT: u8 = 4;
 
 pub trait Plugin: Debug + DynClone + Send {
     /// Return the mode name
@@ -127,22 +233,127 @@ pub trait Plugin: Debug + DynClone + Send {
         samples: &mut Vec<f32>,
     );
 
+    /// Chords of each scale degree, for styles led by chords.
+    ///
+    /// When set, the `square` stem plays these chords through [`Plugin::sample_chord`] and the
+    /// melody only drives the `voice` stem.
+    fn chords(&self) -> Option<&'static [ChordShape]> {
+        None
+    }
+
+    /// Sample a chord on the square stem. Only used when [`Plugin::chords`] is set.
+    fn sample_chord(&self, _note: ChordNote, _sample_rate: u32) -> Vec<StemSample> {
+        Vec::new()
+    }
+
+    /// Tape wear of this style, `None` for a clean sound.
+    fn tape(&self) -> Option<Tape> {
+        None
+    }
+
+    /// Volume and brightness at a point of a section, `progress` going from 0 to 1.
+    fn shape(&self, _kind: SectionKind, _progress: f64) -> Shape {
+        Shape::default()
+    }
+
+    /// Whether the melody is made of short phrases separated by long rests, rather than
+    /// playing all the time.
+    fn sparse_melody(&self) -> bool {
+        false
+    }
+
+    /// Whether the song is built on one loop, as if sampled: all the sections share the same
+    /// theme, which hardly varies.
+    fn looped(&self) -> bool {
+        false
+    }
+
+    /// Whether the bass plays together with the kick drum instead of [`Plugin::bass_patterns`].
+    fn bass_follows_kick(&self) -> bool {
+        false
+    }
+
+    /// Whether the roots of the bass are kept between F#1 and F2 in all keys.
+    fn low_bass(&self) -> bool {
+        self.bass_follows_kick()
+    }
+
+    /// Rhythms of a bar of melody, for sparse, normal and busy bars. Each one is made of up to
+    /// 8 durations adding up to 16 sixteenths.
+    fn rhythms(&self) -> [&'static [&'static [u8]]; 3] {
+        crate::note::RHYTHMS
+    }
+
+    /// Rhythms of the chords in a bar, as durations adding up to 16 sixteenths.
+    fn comping(&self) -> &'static [&'static [u8]] {
+        crate::note::COMPING
+    }
+
+    /// Change a drum step from one bar to the next. `bar` counts from the start of the section
+    /// and `draw` is a random number drawn once per bar.
+    fn vary_step(&self, _step: &mut DrumStep, _bar: u64, _draw: u64) {}
+
+    /// Bass figures of this style. One is picked per song, and choruses use the next one.
+    fn bass_patterns(&self) -> &'static [BassPattern] {
+        use BassTone::*;
+        &[
+            &[(8, Root), (8, Fifth)],
+            &[(6, Root), (2, Root), (4, Fifth), (4, Approach)],
+        ]
+    }
+
+    /// How busy the melody is, from 0 (long notes) to 1 (short notes).
+    /// The file content shifts this further.
+    fn melody_density(&self) -> f32 {
+        0.45
+    }
+
+    /// Fills replacing the second half of the last bar of a section, as `FILL_*` bits per step.
+    fn drum_fills(&self) -> &'static [[u8; 8]] {
+        &[
+            [2, 0, 2, 0, 2, 2, 2, 2],
+            [1, 0, 2, 2, 1, 0, 2, 2],
+            [2, 2, 0, 2, 2, 0, 2, 2],
+        ]
+    }
+
+    /// Delay of every second sixteenth of the drums, as a fraction of a sixteenth.
+    fn swing(&self) -> f64 {
+        0.0
+    }
+
+    /// Balance between the stems of this style.
+    fn levels(&self) -> Levels {
+        Levels::default()
+    }
+
+    /// Echo and reverb of this style.
+    fn space(&self) -> Space {
+        Space {
+            echo: 0.2,
+            reverb: 0.2,
+        }
+    }
+
     /// Build a 16-step drum pattern from an 8-byte seed.
     /// Plugins override this to return sparser or style-specific patterns.
     fn drum_pattern_from_seed(&self, seed: &[u8; 8]) -> DrumPattern {
         DrumPattern::from_seed(seed)
     }
 
-    /// Return the repeating section table for this plugin.
-    /// An empty slice (the default) disables structured sections.
+    /// Return a fixed section table for this plugin.
+    /// An empty slice (the default) uses the common seed-driven structure.
     fn section_defs(&self) -> &'static [SectionDef] {
         &[]
     }
 
     /// Generate the section table from the song seed.
-    /// Override for seed-driven variation; default converts the static `section_defs()` slice.
-    fn section_defs_from_seed(&self, _seed: u32) -> Vec<SectionDef> {
-        self.section_defs().to_vec()
+    /// Override for seed-driven variation; default uses `section_defs()` when it is not empty.
+    fn section_defs_from_seed(&self, seed: u32) -> Vec<SectionDef> {
+        match self.section_defs() {
+            [] => chiptune::classical_section_defs_from_seed(seed),
+            defs => defs.to_vec(),
+        }
     }
 }
 

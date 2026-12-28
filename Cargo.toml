@@ -13,3 +13,7 @@ lto = true
 codegen-units = 1
 
 [profile.release.package.chiptunomatic-wasm]
+
+# Tests render whole songs
+[profile.test]
+opt-level = 2

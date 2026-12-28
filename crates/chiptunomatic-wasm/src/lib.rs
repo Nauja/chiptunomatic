@@ -3,7 +3,7 @@
 
 mod incremental;
 
-use chiptunomatic::{random::StdRandom, Chiptunomatic, GenerateError, SongMetadata};
+use chiptunomatic::{Chiptunomatic, GenerateError, SongMetadata};
 use wasm_bindgen::prelude::*;
 
 extern crate alloc;
@@ -14,8 +14,7 @@ fn gen_err(e: GenerateError) -> JsValue {
 
 fn chiptunomatic_with_mode(mode: &str) -> Chiptunomatic {
     let mut c = Chiptunomatic::default()
-        .with_default_plugins()
-        .with_random(Box::new(StdRandom::new()));
+        .with_default_plugins();
     let _ = c.set_mode(&mode.to_string());
     c
 }

@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use chiptunomatic::{random::StdRandom, Chiptunomatic, MasterOutput, MixerConfig};
+use chiptunomatic::{Chiptunomatic, MasterOutput, MixerConfig};
 use clap::{CommandFactory, FromArgMatches, Parser};
 
 use cli_log::*;
@@ -65,9 +65,10 @@ mod audio {
             Ok(audio_player)
         }
 
+        /// Queue interleaved stereo samples.
         pub(crate) fn append(&mut self, samples: &[f32]) {
             self.sink
-                .append(SamplesBuffer::new(1, self.sample_rate, samples));
+                .append(SamplesBuffer::new(2, self.sample_rate, samples));
         }
 
         pub(crate) fn sleep_until_end(&mut self) {
@@ -110,8 +111,7 @@ fn main() -> anyhow::Result<()> {
                 anyhow::anyhow!("config error: no valid mode found in 'modes' list ({e})")
             })?,
         None => Chiptunomatic::default().with_default_plugins(),
-    }
-    .with_random(Box::new(StdRandom::new()));
+    };
 
     // Apply config mode as default before building clap defaults
     if let Some(ref mode) = config.mode {

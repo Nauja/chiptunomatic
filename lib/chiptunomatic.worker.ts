@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 
-import { streamPcmChunksFromSynthesizer } from './wav-mono-i16';
+import { streamPcmChunksFromSynthesizer } from './wav-i16';
 import { songInfoFromMetadataView } from './chiptunomatic-metadata';
 import type {
   ChiptuneSongInfo,

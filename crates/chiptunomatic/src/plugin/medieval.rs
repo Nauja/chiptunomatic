@@ -1,5 +1,5 @@
-use crate::plugin::{Plugin, String, Vec};
-use crate::synth::{karplus_strong, midi_to_hz, noise_burst, sine};
+use crate::plugin::{BassPattern, BassTone, Plugin, Space, String, Vec};
+use crate::synth::{hat_noise, karplus_strong, midi_to_hz, noise_burst, sine, snare_noise};
 use crate::{
     plugin::{overlay_samples, SampleStepConfig},
     synth::envelope,
@@ -65,6 +65,27 @@ impl Plugin for MedievalPlugin {
         let variation =
             ((seed >> 8) % MEDIEVAL_BPM_VARIATION as u32) as i32 - MEDIEVAL_BPM_VARIATION / 2;
         MEDIEVAL_BPM_BASE + variation // 80–100
+    }
+
+    fn bass_patterns(&self) -> &'static [BassPattern] {
+        use BassTone::*;
+        &[&[(16, Root)], &[(8, Root), (8, Root)]]
+    }
+
+    fn melody_density(&self) -> f32 {
+        0.35
+    }
+
+    fn space(&self) -> Space {
+        Space {
+            echo: 0.1,
+            reverb: 0.45,
+        }
+    }
+
+    /// Rolls on the low drum rather than snare fills.
+    fn drum_fills(&self) -> &'static [[u8; 8]] {
+        &[[1, 0, 0, 0, 1, 0, 1, 0], [1, 0, 1, 0, 1, 0, 1, 1]]
     }
 
     fn sample_melody_note(&self, note: MelodyNote, sample_rate: u32) -> Vec<StemSample> {
@@ -138,6 +159,7 @@ impl Plugin for MedievalPlugin {
                 hat: hat[offset] == 1,
                 open_hat: false,
                 offset,
+                roll: 1,
             };
         }
         // Let a seed bit control whether beat 3's cymbala rings long (open bell).
@@ -170,7 +192,7 @@ impl Plugin for MedievalPlugin {
             let accent = config.pattern == 4 || config.pattern == 12;
             let amp = if accent { 0.16 } else { 0.08 };
             let dur_n = (0.09_f64).min(config.step_duration);
-            let noise = noise_burst(config.sample_rate, config.random, dur_n, amp);
+            let noise = snare_noise(config.sample_rate, config.random, dur_n, amp);
             let tone = sine(config.sample_rate, 100.0, dur_n, amp * 0.50);
             let body: alloc::vec::Vec<f32> = noise
                 .iter()
@@ -194,7 +216,7 @@ impl Plugin for MedievalPlugin {
             let j2 = envelope(config.sample_rate, &j2, 0.001, 0.043, 0.0, 0.0);
             let j3 = sine(config.sample_rate, f_j * 1.21, j_dur, jamp * 0.70);
             let j3 = envelope(config.sample_rate, &j3, 0.001, 0.036, 0.0, 0.0);
-            let j_noise = noise_burst(config.sample_rate, config.random, j_dur, jamp * 0.45);
+            let j_noise = snare_noise(config.sample_rate, config.random, j_dur, jamp * 0.45);
             let j_noise = envelope(config.sample_rate, &j_noise, 0.001, 0.018, 0.0, 0.0);
             let jingle: alloc::vec::Vec<f32> = j1
                 .iter()
@@ -233,7 +255,7 @@ impl Plugin for MedievalPlugin {
             let tonal = envelope(config.sample_rate, &tonal, 0.001, decay, 0.0, 0.0);
 
             let t_dur = (0.012_f64).min(config.step_duration * 0.25);
-            let transient = noise_burst(config.sample_rate, config.random, t_dur, amp * 1.6);
+            let transient = hat_noise(config.sample_rate, config.random, t_dur, amp * 1.6);
             let transient = envelope(config.sample_rate, &transient, 0.001, 0.010, 0.0, 0.001);
 
             let mut mixed = tonal;

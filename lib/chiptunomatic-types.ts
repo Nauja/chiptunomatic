@@ -27,9 +27,9 @@ export interface SongMetadataJs {
   free(): void;
 }
 
-/** WASM `IncrementalSynthesizer` instance — feed raw bytes, receive back LE i16 PCM. */
+/** WASM `IncrementalSynthesizer` instance — feed raw bytes, receive back LE i16 stereo PCM. */
 export interface IncrementalSynthesizerHandle {
-  /** Feed `data` bytes; returns LE i16 PCM bytes generated from them. */
+  /** Feed `data` bytes; returns interleaved stereo LE i16 PCM bytes generated from them. */
   consumeBytes(data: Uint8Array): Uint8Array;
   setMasterVolume(volume: number): void;
   setMasterMuted(muted: boolean): void;

@@ -10,6 +10,32 @@ pub trait Random: Debug + DynClone + Send {
 
 dyn_clone::clone_trait_object!(Random);
 
+/// Scramble a 64-bit value (SplitMix64).
+pub(crate) fn mix64(value: u64) -> u64 {
+    let z = value.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    let z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    let z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+/// Default generator. Unlike `StdRandom`, its output is fixed by this crate, so a file keeps
+/// the same song whatever the platform or the version of the `rand` crate.
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SeededRandom {
+    state: u64,
+}
+
+impl Random for SeededRandom {
+    fn set_seed(&mut self, seed: u64) {
+        self.state = seed;
+    }
+
+    fn next_float(&mut self) -> f32 {
+        self.state = self.state.wrapping_add(1);
+        (mix64(self.state) >> 40) as f32 / (1u32 << 24) as f32
+    }
+}
+
 /// Always return 1.0 so the randomness is disabled
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NoRandom {}

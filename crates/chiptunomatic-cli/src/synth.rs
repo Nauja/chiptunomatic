@@ -110,11 +110,10 @@ impl PlaybackSink<'_> {
             return Ok(());
         }
 
-        // Re-apply per-stem volumes/muting from the live snapshot.
-        // `Mix.sample` holds raw per-stem synthesis output (bare default generator was used).
-        let chunk: Vec<f32> = samples.iter().map(|s| s.value).collect();
+        // Interleaved stereo
+        let chunk: Vec<f32> = samples.iter().flat_map(|s| [s.left, s.right]).collect();
         self.audio.append(chunk.as_slice());
-        self.playback_progress.add_samples(chunk.len() as u64);
+        self.playback_progress.add_samples(samples.len() as u64);
 
         loop {
             if self.live_generation.load(Ordering::SeqCst) != self.my_generation {

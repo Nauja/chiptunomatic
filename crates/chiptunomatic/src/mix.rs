@@ -6,7 +6,10 @@ use crate::{plugin::StemMask, StemsSample};
 #[derive(Default, Debug, Clone, Copy, PartialEq)]
 pub struct Sample {
     pub stems: StemsSample,
+    /// Mono mix, the average of `left` and `right`.
     pub value: f32,
+    pub left: f32,
+    pub right: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -111,91 +114,66 @@ impl MixerConfig {
     }
 }
 
-/// Same per-sample peak-normalization behaviour as [`IterMix`], for feeding [`Sample`] values one-by-one from JS/workers.
-#[derive(Debug, Clone, Copy, PartialEq, Getters, MutGetters, Setters, WithSetters)]
+/// Apply the volumes to the stems and mix them.
+#[derive(Default, Debug, Clone, Copy, PartialEq, Getters, MutGetters, Setters, WithSetters)]
 pub struct Mixer {
     #[getset(get = "pub", get_mut = "pub", set = "pub", set_with = "pub")]
     config: MixerConfig,
-    /// Volume peak reached
-    #[getset(get = "pub")]
-    peak: f32,
 }
 
-impl Default for Mixer {
-    fn default() -> Self {
-        Self {
-            config: Default::default(),
-            peak: 0.0,
-        }
-    }
-}
-
-/// Mix the song and drum samples together
 impl Mixer {
-    /// Reset the peak volume
-    pub fn reset(&mut self) {
-        self.peak = 0.0;
+    /// Apply the volume of each stem, silencing the ones that are masked out
+    pub fn apply(&self, mut sample: StemsSample, mask: &StemMask) -> StemsSample {
+        let volume = |audible: bool, volume: f32| if audible { volume } else { 0.0 };
+        sample.voice.value *= volume(mask.voice, self.config.effective_voice_volume());
+        sample.square.value *= volume(mask.square, self.config.effective_square_volume());
+        sample.triangle.value *= volume(mask.triangle, self.config.effective_triangle_volume());
+        sample.noise *= volume(mask.noise, self.config.effective_noise_volume());
+        sample.sfx.value *= volume(mask.sfx, self.config.effective_sfx_volume());
+        sample
     }
 
-    // Mix one sample
-    pub fn mix_sample(&mut self, mut sample: StemsSample, mask: &StemMask) -> Sample {
-        // Mix as if no mask to compute the correct peak
-        sample.square.value *= self.config.effective_square_volume();
-        sample.triangle.value *= self.config.effective_triangle_volume();
-        sample.voice.value *= self.config.effective_voice_volume();
-        sample.noise *= self.config.effective_noise_volume();
-        sample.sfx.value *= self.config.effective_sfx_volume();
-
-        let mixed = sample.voice.value
-            + sample.square.value
-            + sample.triangle.value
-            + sample.noise
-            + sample.sfx.value;
-
-        self.peak = self.peak.max(mixed.abs());
-
-        // Mute the stems masked out
-        if !mask.voice {
-            sample.voice.value = 0.0;
-        }
-
-        if !mask.square {
-            sample.square.value = 0.0
-        }
-
-        if !mask.triangle {
-            sample.triangle.value = 0.0
-        }
-
-        if !mask.noise {
-            sample.noise = 0.0
-        }
-
-        if !mask.sfx {
-            sample.sfx.value = 0.0;
-        }
-
-        // Mix again
-        let mut mixed = sample.voice.value
-            + sample.square.value
-            + sample.triangle.value
-            + sample.noise
-            + sample.sfx.value;
-
-        // Apply the peak
-        if self.peak > 0.0 {
-            mixed /= self.peak;
-        }
-        mixed *= 0.9 * self.config.effective_master_volume();
-
+    /// Mix one sample without any effect
+    pub fn mix_sample(&self, sample: StemsSample, mask: &StemMask) -> Sample {
+        let stems = self.apply(sample, mask);
+        let mixed = stems.voice.value
+            + stems.square.value
+            + stems.triangle.value
+            + stems.noise
+            + stems.sfx.value;
+        let value = limit(mixed) * self.config.effective_master_volume();
         Sample {
-            stems: sample,
-            value: mixed,
+            stems,
+            value,
+            left: value,
+            right: value,
         }
     }
 
     // Mix multiple samples
-    pub fn mix_samples(&mut self, samples: &[StemsSample], mask: &StemMask) -> Vec<Sample> {
+    pub fn mix_samples(&self, samples: &[StemsSample], mask: &StemMask) -> Vec<Sample> {
         samples.iter().map(|s| self.mix_sample(*s, mask)).collect()
+    }
+}
+
+/// Soft limiter: transparent up to `KNEE`, then bends smoothly and never reaches `CEILING`.
+///
+/// It only depends on the current sample, so the volume of a song does not change with what was
+/// played before.
+pub(crate) fn limit(x: f32) -> f32 {
+    const KNEE: f32 = 0.6;
+    const CEILING: f32 = 0.97;
+    let over = x.abs() - KNEE;
+    if over <= 0.0 {
+        return x;
+    }
+    let room = CEILING - KNEE;
+    (KNEE + room * over / (over + room)).copysign(x)
+}
+
+impl Sample {
+    /// Left and right channels as 16-bit PCM
+    pub fn to_pcm16(&self) -> [i16; 2] {
+        [self.left, self.right].map(|v| (v * 32767.0).clamp(-32768.0, 32767.0) as i16)
     }
 }

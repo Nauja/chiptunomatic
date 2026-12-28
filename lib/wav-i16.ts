@@ -1,7 +1,17 @@
+/** The synthesizer outputs interleaved left/right samples. */
+export const PCM_CHANNELS = 2;
+/** Bytes of one left+right pair of 16-bit samples. */
+export const BYTES_PER_FRAME = PCM_CHANNELS * 2;
+
 /**
- * Mono 16‑bit PCM little‑endian WAV (RIFF).
+ * Interleaved 16‑bit PCM little‑endian WAV (RIFF).
  */
-export function pcm16MonoToWav(pcm: Int16Array, sampleRate: number): Uint8Array {
+export function pcm16ToWav(
+  pcm: Int16Array,
+  sampleRate: number,
+  channels: number = PCM_CHANNELS,
+): Uint8Array {
+  const blockAlign = channels * 2;
   const dataBytes = pcm.length * 2;
   const out = new Uint8Array(44 + dataBytes);
   const dv = new DataView(out.buffer);
@@ -13,10 +23,10 @@ export function pcm16MonoToWav(pcm: Int16Array, sampleRate: number): Uint8Array 
   out.set([0x66, 0x6d, 0x74, 0x20], 12); // fmt
   dv.setUint32(16, 16, true);
   dv.setUint16(20, 1, true); // PCM
-  dv.setUint16(22, 1, true); // mono
+  dv.setUint16(22, channels, true);
   dv.setUint32(24, sampleRate, true);
-  dv.setUint32(28, sampleRate * 2, true);
-  dv.setUint32(32, 2, true); // block align
+  dv.setUint32(28, sampleRate * blockAlign, true);
+  dv.setUint16(32, blockAlign, true);
   dv.setUint16(34, 16, true);
 
   out.set([0x64, 0x61, 0x74, 0x61], 36); // data
@@ -26,7 +36,7 @@ export function pcm16MonoToWav(pcm: Int16Array, sampleRate: number): Uint8Array 
   return out;
 }
 
-/** Concatenate LE mono PCM chunk payloads (`wav_pcm_chunk` order) before [`pcm16MonoToWav`]. */
+/** Concatenate LE PCM chunk payloads (`wav_pcm_chunk` order) before [`pcm16ToWav`]. */
 export function concatenatePcmChunksToInt16(chunks: Uint8Array[]): Int16Array {
   let bytes = 0;
   for (const c of chunks) {
@@ -55,10 +65,10 @@ export interface IncrementalSynthesizerLike {
 
 /**
  * Stream PCM from an [`IncrementalSynthesizerLike`] as transferable byte buffers
- * (little-endian mono i16). Input is fed in chunks of `inputChunkSize` bytes; PCM is flushed
- * to `onChunk` whenever `maxSamplesBeforeFlush` samples have accumulated.
+ * (little-endian interleaved stereo i16). Input is fed in chunks of `inputChunkSize` bytes; PCM is flushed
+ * to `onChunk` whenever `maxSamplesBeforeFlush` stereo frames have accumulated.
  *
- * Returns the total number of PCM samples produced.
+ * Returns the total number of PCM frames produced.
  */
 export function streamPcmChunksFromSynthesizer(
   synth: IncrementalSynthesizerLike,
@@ -67,7 +77,7 @@ export function streamPcmChunksFromSynthesizer(
   maxSamplesBeforeFlush: number,
   onChunk: (pcmBytesOwned: Uint8Array) => void,
 ): number {
-  const maxBytes = maxSamplesBeforeFlush * 2; // i16 = 2 bytes per sample
+  const maxBytes = maxSamplesBeforeFlush * BYTES_PER_FRAME;
   const parts: Uint8Array[] = [];
   let bufferedBytes = 0;
   let totalSamples = 0;
@@ -93,7 +103,7 @@ export function streamPcmChunksFromSynthesizer(
     // Copy out of WASM memory before any further WASM calls.
     parts.push(pcm.slice());
     bufferedBytes += pcm.length;
-    totalSamples += pcm.length >>> 1;
+    totalSamples += pcm.length / BYTES_PER_FRAME;
     if (bufferedBytes >= maxBytes) flush();
   }
   flush();

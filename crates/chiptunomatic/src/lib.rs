@@ -28,6 +28,7 @@ mod chiptunomatic;
 pub mod constants;
 pub mod consumer;
 mod drum;
+mod fx;
 mod metadata;
 mod mix;
 mod note;

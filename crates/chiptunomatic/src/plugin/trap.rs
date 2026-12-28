@@ -1,40 +1,38 @@
-use crate::plugin::{Plugin, String, Vec};
-use crate::synth::{fm_sine, midi_to_hz, pitch_sweep_sine};
-use crate::{
-    plugin::{overlay_samples, SampleStepConfig},
-    synth::{envelope, noise_burst},
-    DrumPattern, DrumStep,
+use crate::plugin::instruments::{electric_piano, stem};
+use crate::plugin::{
+    overlay_samples, Levels, Plugin, SampleStepConfig, SectionDef, SectionKind, Shape, Space,
+    StemMask, String, Tape, Vec, FILL_HAT, FILL_KICK, FILL_SNARE,
 };
-use crate::{BassNote, MelodyNote, StemSample};
+use crate::synth::{envelope, hat_noise, midi_to_hz, pitch_sweep_sine, sine, snare_noise};
+use crate::{BassNote, DrumPattern, DrumStep, MelodyNote, StemSample};
 
-pub const TRAP_BPM_BASE: i32 = 140;
-pub const TRAP_BPM_VARIATION: i32 = 30; // (seed >> 8) % 30 → 0..29, centre at 15 → 125–154 BPM
+pub const TRAP_BPM_BASE: i32 = 142;
+pub const TRAP_BPM_VARIATION: i32 = 20; // (seed >> 8) % 20 → 0..19, centre at 10 → 132–151 BPM
 
-/// Trap kick: sparse placement to leave space for the 808 bass.
-/// Beats 1-only, 1+3, or beat-1 with a syncopated &2 hit.
-pub const TRAP_KICK_PATTERNS: [[u8; 16]; 3] = [
-    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], // beat 1 only
-    [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0], // beats 1 + 3
-    [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0], // beat 1 + &2 (syncopated)
+/// Harmonic minor: the raised seventh gives the sinister colour of the genre.
+pub const TRAP_SCALE: [u8; 7] = [0, 2, 3, 5, 7, 8, 11];
+
+/// Dark loops that hardly move, as degrees of [`TRAP_SCALE`].
+pub const TRAP_CHORD_PROGRESSIONS: [[usize; 4]; 6] = [
+    [0, 0, 5, 4], // i – i – VI – V
+    [0, 0, 3, 4], // i – i – iv – V
+    [0, 5, 3, 4], // i – VI – iv – V
+    [0, 5, 0, 4], // i – VI – i – V
+    [0, 0, 5, 5], // i – i – VI – VI
+    [0, 3, 0, 4], // i – iv – i – V
 ];
 
-/// Trap hi-hat: rapid 16th-note stutter clusters — the genre's defining rhythmic texture.
-pub const TRAP_HAT_PATTERNS: [[u8; 16]; 3] = [
-    [1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1, 0, 1], // stutter (3+2+3 grouping)
-    [1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1], // triplet clusters
-    [1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1], // rolling 16ths
+/// Half-time kicks, syncopated around the clap on beat 3. The 808 plays along.
+const KICKS: [[u8; 16]; 6] = [
+    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0],
+    [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0],
+    [1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0],
+    [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0],
+    [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0],
+    [1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0],
 ];
 
-/// Dark minor loops for trap mode — root, minor 3rd, 5th, minor 7th stay low and ominous.
-pub const TRAP_CHORD_PROGRESSIONS: [[usize; 4]; 4] = [
-    [0, 1, 0, 4], // i – m3 – i – m7
-    [0, 4, 1, 3], // i – m7 – m3 – P5
-    [0, 1, 3, 4], // i – m3 – P5 – m7
-    [0, 3, 1, 0], // i – P5 – m3 – i
-];
-
-/// Use trap synthesis (808 bass, bell melody, trap clap, crisp hi-hats).
-/// 808 bass, bell/pluck FM melody, trap clap, crisp hi-hats, 125–155 BPM
+/// Half-time trap: sliding 808s, dark bells, clap on 3 and rolling hi-hats, 132–151 BPM
 #[derive(Debug, Clone)]
 pub struct TrapPlugin {}
 
@@ -47,6 +45,10 @@ impl Plugin for TrapPlugin {
         String::from("trap")
     }
 
+    fn scale(&self) -> &[u8] {
+        &TRAP_SCALE
+    }
+
     fn chord_progression_from_seed(&self, seed: u32) -> Vec<usize> {
         let idx = (seed as usize) % TRAP_CHORD_PROGRESSIONS.len();
         TRAP_CHORD_PROGRESSIONS[idx].to_vec()
@@ -54,132 +56,305 @@ impl Plugin for TrapPlugin {
 
     fn tempo_from_seed(&self, seed: u32) -> i32 {
         let variation = ((seed >> 8) % TRAP_BPM_VARIATION as u32) as i32 - TRAP_BPM_VARIATION / 2;
-        TRAP_BPM_BASE + variation // 125–154
+        TRAP_BPM_BASE + variation // 132–151
+    }
+
+    fn looped(&self) -> bool {
+        true
+    }
+
+    fn bass_follows_kick(&self) -> bool {
+        true
+    }
+
+    fn melody_density(&self) -> f32 {
+        0.35
+    }
+
+    fn space(&self) -> Space {
+        Space {
+            echo: 0.28,
+            reverb: 0.35,
+        }
+    }
+
+    /// No wear here: this is for the loudness, and for the kick to cut through the 808.
+    fn tape(&self) -> Option<Tape> {
+        Some(Tape {
+            wow: 0.0,
+            flutter: 0.0,
+            cutoff: 18_000.0,
+            drive: 1.4,
+            duck: 0.25,
+        })
+    }
+
+    /// The melody rises from under water before the drop, and again in the break.
+    fn shape(&self, kind: SectionKind, progress: f64) -> Shape {
+        match kind {
+            SectionKind::Intro => Shape {
+                volume: 0.9,
+                brightness: 0.035f64.powf(1.0 - progress),
+            },
+            SectionKind::Bridge => Shape {
+                volume: 0.9,
+                brightness: 0.06f64.powf(1.0 - progress),
+            },
+            SectionKind::Outro => Shape {
+                volume: (1.0 - progress * progress) as f32,
+                brightness: 0.05f64.powf(progress),
+            },
+            _ => Shape::default(),
+        }
+    }
+
+    fn levels(&self) -> Levels {
+        Levels {
+            voice: 3.2,
+            melody: 1.25,
+            bass: 0.75,
+            drums: 1.05,
+            ..Default::default()
+        }
+    }
+
+    /// Snare build-ups, and the silence before the drop.
+    fn drum_fills(&self) -> &'static [[u8; 8]] {
+        &[
+            [FILL_SNARE, 0, 0, 0, 0, 0, 0, 0],
+            [
+                FILL_SNARE, 0, FILL_SNARE, 0, FILL_SNARE, FILL_SNARE, FILL_SNARE, FILL_SNARE,
+            ],
+            [
+                FILL_SNARE | FILL_HAT,
+                FILL_HAT,
+                FILL_HAT,
+                FILL_HAT,
+                FILL_KICK,
+                0,
+                0,
+                0,
+            ],
+        ]
+    }
+
+    /// Lead of the loop, an electric piano or a bell depending on the song.
+    fn sample_melody_note(&self, note: MelodyNote, sample_rate: u32) -> Vec<StemSample> {
+        let sr = f64::from(sample_rate);
+        let total = (sr * note.duration) as usize;
+        let hz = midi_to_hz(note.midi);
+        let low = midi_to_hz(note.harmony_midi);
+        let raw = if note.variant % 2 == 1 {
+            let mut keys = electric_piano(sr, hz, total, 0.2);
+            overlay_samples(&electric_piano(sr, low, total, 0.09), &mut keys);
+            keys
+        } else {
+            bell(sr, hz, low, total)
+        };
+        stem(envelope(sr, &raw, 0.002, 0.0, 1.0, 0.03), note.byte_index)
+    }
+
+    /// Distant choir an octave below the bells.
+    fn sample_voice_note(&self, note: MelodyNote, sample_rate: u32) -> Vec<StemSample> {
+        let sr = f64::from(sample_rate);
+        let total = (sr * note.duration) as usize;
+        let hz = midi_to_hz(note.midi - 12.0);
+        let tau = core::f64::consts::TAU;
+        // Overtones shaped by the resonances of a mouth singing "ah"
+        let partials: Vec<(f64, f64)> = (1..=14)
+            .map(|n| {
+                let f = hz * f64::from(n);
+                let resonance = |center: f64, width: f64| (-((f - center) / width).powi(2)).exp();
+                let level = 0.12 + resonance(720.0, 180.0) + 0.6 * resonance(1150.0, 200.0);
+                (f64::from(n), level / f64::from(n).sqrt())
+            })
+            .collect();
+        let raw: Vec<f32> = (0..total)
+            .map(|i| {
+                let t = i as f64 / sr;
+                // Two singers, never quite together
+                [(1.004, 4.7), (0.996, 5.3)]
+                    .iter()
+                    .map(|(detune, rate)| {
+                        let phase = tau * hz * detune * t + 0.12 * (tau * rate * t).sin();
+                        partials
+                            .iter()
+                            .map(|(n, level)| level * (n * phase).sin())
+                            .sum::<f64>()
+                    })
+                    .sum::<f64>() as f32
+                    * 0.03
+            })
+            .collect();
+        stem(envelope(sr, &raw, 0.07, 0.0, 1.0, 0.09), note.byte_index)
+    }
+
+    /// 808: a sine that slides from the previous note, distorted enough to be heard on a phone.
+    fn sample_bass_note(&self, note: BassNote, sample_rate: u32) -> Vec<StemSample> {
+        let sr = f64::from(sample_rate);
+        let total = (sr * note.duration) as usize;
+        let slide = (note.previous_midi - note.midi).clamp(-12.0, 12.0);
+        let tau = core::f64::consts::TAU;
+        let mut phase = 0.0;
+        let raw: Vec<f32> = (0..total)
+            .map(|i| {
+                let t = i as f64 / sr;
+                let glide = slide * (-t / 0.045).exp();
+                // The punch of the drum machine: a very short drop
+                let punch = 9.0 * (-t / 0.012).exp();
+                phase += tau * midi_to_hz(note.midi + glide + punch) / sr;
+                let drive = 1.6 + 1.6 * (-6.0 * t).exp();
+                (0.42 * (drive * phase.sin()).tanh() * (-0.8 * t).exp()) as f32
+            })
+            .collect();
+        stem(envelope(sr, &raw, 0.003, 0.0, 1.0, 0.03), note.byte_index)
     }
 
     fn drum_pattern_from_seed(&self, seed: &[u8; 8]) -> DrumPattern {
-        let kick = TRAP_KICK_PATTERNS[(seed[0] % 3) as usize];
-        let hat = TRAP_HAT_PATTERNS[(seed[2] % 3) as usize];
-
+        let kick = KICKS[seed[0] as usize % KICKS.len()];
+        let sixteenths = seed[2] % 3 == 0;
         let mut steps = [DrumStep::default(); 16];
-        for offset in 0..16 {
-            steps[offset] = DrumStep {
+        for (offset, step) in steps.iter_mut().enumerate() {
+            *step = DrumStep {
                 kick: kick[offset] == 1,
-                snare: offset == 4 || offset == 12, // clap locked to beats 2 and 4
-                hat: hat[offset] == 1,
-                open_hat: false,
+                snare: offset == 8,
+                hat: sixteenths || offset % 2 == 0,
+                open_hat: offset == if seed[5] & 1 != 0 { 6 } else { 14 },
                 offset,
+                roll: 1,
             };
         }
-        // Open hat on &2 (step 6) or &4 (step 14)
-        let oh = if seed[5] & 0x01 != 0 { 6 } else { 14 };
-        steps[oh].hat = true;
-        steps[oh].open_hat = true;
-
         DrumPattern { steps }
     }
 
-    fn sample_melody_note(&self, note: MelodyNote, sample_rate: u32) -> Vec<StemSample> {
-        let sr = sample_rate as f64;
-        let total = (sr * note.duration).floor() as usize;
-        if total == 0 {
-            return Vec::new();
+    /// Hi-hat rolls: a different figure in each bar, longer at the end of phrases.
+    fn vary_step(&self, step: &mut DrumStep, bar: u64, draw: u64) {
+        let strokes = [2, 3, 4, 2][(draw >> 4) as usize % 4];
+        let start = [2, 4, 10, 12][(draw >> 8) as usize % 4];
+        let length = if bar % 4 == 3 { 4 } else { 2 };
+        let rolling = (start..start + length).contains(&step.offset);
+        if rolling && (bar % 4 == 3 || draw % 4 != 0) {
+            step.hat = true;
+            step.open_hat = false;
+            step.roll = strokes;
         }
-        let dur = total as f64 / sr;
-        // Bell/pluck: FM with high mod ratio and index for metallic shimmer
-        let midi = (note.midi - 12.0).max(21.0);
-        let harmony_midi = (note.harmony_midi - 12.0).max(21.0);
-        let mel = fm_sine(sr, midi_to_hz(midi), dur, 0.25, 4.0, 2.5);
-        let mel = envelope(sr, &mel, 0.002, 0.15, 0.10, 0.05);
-        let harm = fm_sine(sr, midi_to_hz(harmony_midi), dur, 0.10, 4.0, 2.5);
-        let harm = envelope(sr, &harm, 0.002, 0.15, 0.10, 0.05);
-        (0..total)
-            .map(|i| StemSample {
-                value: mel.get(i).copied().unwrap_or(0.0) + harm.get(i).copied().unwrap_or(0.0),
-                byte_index: note.byte_index,
-            })
-            .collect()
-    }
-
-    fn sample_bass_note(&self, note: BassNote, sample_rate: u32) -> Vec<StemSample> {
-        let sr = sample_rate as f64;
-        let total = (sr * note.duration).floor() as usize;
-        if total == 0 {
-            return Vec::new();
-        }
-        let dur = total as f64 / sr;
-        // 808-style bass: pitch-sweep sine from 2.2× the target note down to the note.
-        // The sweep mimics the iconic 808 "wub" — starts bright, settles into the sub.
-        let target_hz = midi_to_hz(note.midi);
-        let raw = pitch_sweep_sine(sr, target_hz * 2.2, target_hz, dur, 0.60, 12.0);
-        let with_env = envelope(sr, &raw, 0.003, 0.20, 0.70, 0.12);
-        (0..total.min(with_env.len()))
-            .map(|i| StemSample {
-                value: with_env[i],
-                byte_index: note.byte_index,
-            })
-            .collect()
     }
 
     fn sample_step(&self, step: &DrumStep, config: SampleStepConfig, samples: &mut Vec<f32>) {
+        let sr = config.sample_rate;
         if step.kick {
-            // 808 kick: dramatic pitch sweep across the full step window
-            let raw = pitch_sweep_sine(
-                config.sample_rate,
-                180.0,
-                42.0,
-                config.step_duration,
-                0.80,
-                22.0,
-            );
-            overlay_samples(
-                &envelope(
-                    config.sample_rate,
-                    &raw,
-                    0.001,
-                    config.step_duration * 0.55,
-                    0.0,
-                    config.step_duration * 0.35,
-                ),
-                samples,
-            );
+            // Short and hard, the 808 takes over right after
+            let body = pitch_sweep_sine(sr, 260.0, 52.0, 0.13, 0.85, 55.0);
+            overlay_samples(&envelope(sr, &body, 0.0005, 0.11, 0.0, 0.015), samples);
         }
         if step.snare {
-            // Trap clap: two layered noise bursts, second delayed 8 ms for clap width
-            let accent = config.pattern == 4 || config.pattern == 12;
-            let amp = if accent { 0.40 } else { 0.18 };
-            let dur_n = (0.07_f64).min(config.step_duration);
-            let raw = noise_burst(config.sample_rate, config.random, dur_n, amp);
-            overlay_samples(
-                &envelope(config.sample_rate, &raw, 0.0, 0.030, 0.0, 0.020),
-                samples,
-            );
-            if accent {
-                let raw2 = noise_burst(config.sample_rate, config.random, dur_n * 0.6, amp * 0.7);
-                let env2 = envelope(config.sample_rate, &raw2, 0.0, 0.025, 0.0, 0.015);
-                let offset = (config.sample_rate * 0.008) as usize;
-                for i in 0..env2.len() {
-                    let dst = i + offset;
-                    if dst < samples.len() {
-                        samples[dst] += env2[i];
+            // Several hands never clap at once: three bursts, then the tail
+            let main = config.pattern == 8;
+            let amp = if main { 0.5 } else { 0.2 };
+            for (delay, duration, level) in
+                [(0.0, 0.010, 0.7), (0.011, 0.010, 0.8), (0.023, 0.16, 1.0)]
+            {
+                let burst = snare_noise(sr, config.random, duration, amp * level);
+                let burst = envelope(sr, &burst, 0.0, duration * 0.9, 0.0, duration * 0.1);
+                let start = (sr * delay) as usize;
+                for (out, s) in samples.iter_mut().skip(start).zip(burst) {
+                    *out += s;
+                }
+            }
+            let body = sine(sr, 210.0, 0.08, amp * 0.5);
+            overlay_samples(&envelope(sr, &body, 0.0, 0.07, 0.0, 0.01), samples);
+        }
+        if step.hat {
+            if step.open_hat {
+                overlay_samples(&hat_noise(sr, config.random, 0.24, 0.16), samples);
+            } else {
+                let strokes = usize::from(step.roll.max(1));
+                let spacing = config.step_duration / strokes as f64;
+                let accent = if config.pattern % 4 == 0 { 0.2 } else { 0.14 };
+                for i in 0..strokes {
+                    // Rolls get louder stroke after stroke
+                    let amp = accent * (0.6 + 0.4 * (i + 1) as f32 / strokes as f32);
+                    let stroke = hat_noise(sr, config.random, spacing.min(0.045), amp);
+                    let start = (sr * spacing * i as f64) as usize;
+                    for (out, s) in samples.iter_mut().skip(start).zip(stroke) {
+                        *out += s;
                     }
                 }
             }
         }
-        if step.hat {
-            // Crisp metallic trap hi-hat
-            overlay_samples(
-                &if step.open_hat {
-                    let d = (0.10_f64).min(config.step_duration * 2.5);
-                    let s = noise_burst(config.sample_rate, config.random, d, 0.20);
-                    envelope(config.sample_rate, &s, 0.0, 0.04, 0.25, 0.05)
-                } else {
-                    let amp = if config.pattern % 2 == 0 { 0.16 } else { 0.10 };
-                    let d = (0.020_f64).min(config.step_duration * 0.45);
-                    noise_burst(config.sample_rate, config.random, d, amp)
-                },
-                samples,
-            );
-        }
     }
+
+    /// Intro, drop, stripped verse, break, second drop.
+    fn section_defs_from_seed(&self, seed: u32) -> Vec<SectionDef> {
+        use SectionKind::*;
+        let long = |bit: u32| (seed >> bit) & 1 == 0;
+        let section = |kind, beats, voice, melody, bass, drums| SectionDef {
+            kind,
+            beats,
+            stems: StemMask {
+                voice,
+                square: melody,
+                triangle: bass,
+                noise: drums,
+                sfx: false,
+            },
+            silence_after: 0.0,
+        };
+        alloc::vec![
+            section(Intro, 16, long(23), true, false, false),
+            section(Chorus, 32, true, true, true, true),
+            section(
+                Verse,
+                if long(16) { 48 } else { 32 },
+                false,
+                true,
+                true,
+                true
+            ),
+            section(
+                Chorus,
+                if long(20) { 32 } else { 16 },
+                true,
+                true,
+                true,
+                true
+            ),
+            // Only the rhythm section, then only the melody
+            section(
+                Verse,
+                if long(19) { 16 } else { 8 },
+                false,
+                false,
+                true,
+                true
+            ),
+            section(
+                Bridge,
+                if long(26) { 16 } else { 8 },
+                true,
+                true,
+                false,
+                false
+            ),
+            section(Chorus, 32, true, true, true, true),
+            section(Outro, 16, true, true, false, false),
+        ]
+    }
+}
+
+/// Glassy bell with a short pluck in front, and a quiet second voice at `low` Hz.
+fn bell(sr: f64, hz: f64, low: f64, total: usize) -> Vec<f32> {
+    let tau = core::f64::consts::TAU;
+    (0..total)
+        .map(|i| {
+            let t = i as f64 / sr;
+            let phase = tau * hz * t;
+            // The overtones of the bell are not harmonic and fade before the note
+            let strike = 1.7 * (-9.0 * t).exp() + 0.25 * (-2.0 * t).exp();
+            let bell = (phase + strike * (phase * 3.51).sin()).sin() * (-2.4 * t).exp();
+            let air = 0.25 * (2.0 * phase + 0.5 * phase.sin()).sin() * (-5.0 * t).exp();
+            let under = 0.3 * (tau * low * t).sin() * (-3.0 * t).exp();
+            (0.24 * (bell + air + under)) as f32
+        })
+        .collect()
 }

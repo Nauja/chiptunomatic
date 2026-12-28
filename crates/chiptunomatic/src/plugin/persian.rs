@@ -1,8 +1,8 @@
-use crate::plugin::{Plugin, String, Vec};
+use crate::plugin::{BassPattern, BassTone, Levels, Plugin, Space, String, Vec};
 use crate::synth::{fm_sine, karplus_strong, midi_to_hz, sine, vibrato_sine};
 use crate::{
     plugin::{overlay_samples, SampleStepConfig},
-    synth::{envelope, noise_burst},
+    synth::{envelope, hat_noise, noise_burst, snare_noise},
     DrumPattern, DrumStep,
 };
 use crate::{BassNote, MelodyNote, StemSample};
@@ -97,6 +97,7 @@ impl Plugin for PersianPlugin {
                 hat: hat[offset] == 1,
                 open_hat: false,
                 offset,
+                roll: 1,
             };
         }
         // Occasional open-cymbal accent on beat 3 (step 8).
@@ -106,6 +107,36 @@ impl Plugin for PersianPlugin {
         }
 
         DrumPattern { steps }
+    }
+
+    fn bass_patterns(&self) -> &'static [BassPattern] {
+        use BassTone::*;
+        &[&[(16, Root)], &[(8, Root), (8, Root)]]
+    }
+
+    fn melody_density(&self) -> f32 {
+        0.45
+    }
+
+    fn space(&self) -> Space {
+        Space {
+            echo: 0.15,
+            reverb: 0.4,
+        }
+    }
+
+    /// Rolls on the low drum rather than snare fills.
+    fn drum_fills(&self) -> &'static [[u8; 8]] {
+        &[[1, 0, 0, 0, 1, 0, 1, 0], [1, 0, 1, 0, 1, 0, 1, 1]]
+    }
+
+    fn levels(&self) -> Levels {
+        Levels {
+            melody: 2.0,
+            bass: 2.2,
+            drums: 1.8,
+            ..Default::default()
+        }
     }
 
     /// Santoor / tar lead.
@@ -243,7 +274,7 @@ impl Plugin for PersianPlugin {
             let tak_hz = 615.0 + f64::from(config.color % 90);
             let dur_t = (0.040_f64).min(config.step_duration * 0.55);
             let body = sine(config.sample_rate, tak_hz, dur_t, 0.20);
-            let noise = noise_burst(config.sample_rate, config.random, dur_t, 0.14);
+            let noise = snare_noise(config.sample_rate, config.random, dur_t, 0.14);
             overlay_samples(
                 &envelope(config.sample_rate, &body, 0.0, 0.016, 0.0, 0.020),
                 samples,
@@ -257,7 +288,7 @@ impl Plugin for PersianPlugin {
             // Finger cymbals / zills — rare metallic accent, ring sustains longer when open.
             if step.open_hat {
                 let d = (0.180_f64).min(config.step_duration * 3.5);
-                let noise = noise_burst(config.sample_rate, config.random, d, 0.12);
+                let noise = hat_noise(config.sample_rate, config.random, d, 0.12);
                 let ring = sine(config.sample_rate, 3000.0, d, 0.08);
                 overlay_samples(
                     &envelope(config.sample_rate, &noise, 0.0, 0.020, 0.20, 0.090),
@@ -269,7 +300,7 @@ impl Plugin for PersianPlugin {
                 );
             } else {
                 let d = (0.025_f64).min(config.step_duration * 0.50);
-                let noise = noise_burst(config.sample_rate, config.random, d, 0.10);
+                let noise = hat_noise(config.sample_rate, config.random, d, 0.10);
                 let ting = sine(config.sample_rate, 3400.0, d, 0.06);
                 overlay_samples(
                     &envelope(config.sample_rate, &noise, 0.0, 0.010, 0.0, 0.008),

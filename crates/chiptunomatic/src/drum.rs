@@ -5,8 +5,8 @@ use alloc::vec::Vec;
 
 use crate::{
     constants::{HAT_PATTERNS, KICK_PATTERNS, SNARE_PATTERNS},
-    plugin::{Plugin, SampleStepConfig},
-    random::Random,
+    plugin::{Plugin, SampleStepConfig, SectionKind, FILL_HAT, FILL_KICK, FILL_SNARE},
+    random::{mix64, Random},
     SongMetadata,
 };
 
@@ -17,6 +17,8 @@ pub struct DrumStep {
     pub hat: bool,
     pub open_hat: bool,
     pub offset: usize,
+    /// Hi-hat strokes within the step, 0 and 1 meaning a single one.
+    pub roll: u8,
 }
 
 /// 16-step drum pattern
@@ -45,6 +47,7 @@ impl DrumPattern {
                 hat: hat[offset] == 1,
                 open_hat: false,
                 offset,
+                roll: 1,
             };
         }
 
@@ -89,92 +92,41 @@ impl Iterator for Steps {
     }
 }
 
-/// Generate infinite samples from a drum pattern
-#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DrumSampler {
-    steps: Steps,
-}
+/// Longest a drum hit can ring, in seconds.
+const MAX_HIT_SECONDS: f64 = 0.5;
 
-impl DrumSampler {
-    /// Get the drum pattern
-    pub fn drum_pattern(&self) -> &DrumPattern {
-        &self.steps.pattern
-    }
-
-    /// Set the drum pattern
-    pub fn set_drum_pattern(&mut self, pattern: DrumPattern) {
-        self.steps.pattern = pattern;
-    }
-
-    /// Get the current drum step
-    pub fn drum_step(&self) -> u64 {
-        self.steps.step
-    }
-
-    /// Set the current drum step
-    pub fn set_drum_step(&mut self, step: u64) {
-        self.steps.step = step;
-    }
-
-    /// Reset to the first drum step
-    pub fn reset(&mut self) {
-        self.steps.step = 0;
-    }
-
-    /// Sample the current drum step
-    pub fn sample(
-        &mut self,
-        metadata: &SongMetadata,
-        plugin: &Box<dyn Plugin>,
-        sample_rate: u32,
-        random: &mut Box<dyn Random>,
-    ) -> Vec<f32> {
-        let Some(step) = self.steps.next() else {
-            return Default::default();
-        };
-
-        let sample_rate = sample_rate as f64;
-        let pattern = (step.offset % 16) as usize;
-        let step_duration = metadata.timing.sixteenth;
-        let color = metadata.seed[pattern % 8];
-
-        // Create enough empty samples in case there is no drum at this step
-        let total_samples = (sample_rate * metadata.timing.sixteenth).floor() as usize;
-        let mut samples = Vec::with_capacity(total_samples);
-        samples.resize_with(total_samples, Default::default);
-
-        plugin.sample_step(
-            &step,
-            SampleStepConfig {
-                sample_rate,
-                step_duration,
-                pattern,
-                color,
-                random,
-            },
-            &mut samples,
-        );
-
-        samples
-    }
-}
-
-/// Allow to iterate the drum samples one by one
-
+/// Play the drum pattern of a song sample by sample, with fills at the end of sections
 #[derive(Default, Debug, Clone)]
 pub struct SampleDrum {
-    inner: DrumSampler,
-    samples: VecDeque<f32>,
+    pattern: DrumPattern,
+    /// Next step to play, counted from the start of the song
+    step: u64,
+    /// Samples elapsed since the start of the song
+    position: u64,
+    /// Hits still ringing
+    ringing: VecDeque<f32>,
 }
 
 impl SampleDrum {
     pub fn set_drum_pattern(&mut self, pattern: DrumPattern) {
-        self.inner.set_drum_pattern(pattern);
+        self.pattern = pattern;
     }
 
     pub fn with_drum_pattern(mut self, pattern: DrumPattern) -> Self {
-        self.inner.set_drum_pattern(pattern);
+        self.pattern = pattern;
         self
+    }
+
+    /// Go back to the start of the song
+    pub fn reset(&mut self) {
+        self.step = 0;
+        self.position = 0;
+        self.ringing.clear();
+    }
+
+    /// Next sample while the song is paused: let the last hits ring out
+    pub fn ring_out(&mut self) -> f32 {
+        self.ringing.pop_front().unwrap_or_default()
     }
 
     pub fn next(
@@ -184,14 +136,98 @@ impl SampleDrum {
         sample_rate: u32,
         random: &mut Box<dyn Random>,
     ) -> f32 {
+        // Steps are placed from the start of the song so that rounding never adds up
+        let step_samples = metadata.timing.sixteenth * f64::from(sample_rate);
         loop {
-            // Drain the available samples first
-            if let Some(sample) = self.samples.pop_front() {
-                return sample;
+            let swing = if self.step % 2 == 1 {
+                plugin.swing()
+            } else {
+                0.0
+            };
+            if step_samples <= 0.0
+                || self.position < ((self.step as f64 + swing) * step_samples).round() as u64
+            {
+                break;
             }
+            self.hit(metadata, plugin, sample_rate, random);
+            self.step += 1;
+        }
+        self.position += 1;
+        self.ring_out()
+    }
 
-            self.samples
-                .extend(self.inner.sample(metadata, plugin, sample_rate, random));
+    /// Drums of the current step, `None` when they are silent in this section
+    fn current_step(&self, metadata: &SongMetadata, plugin: &Box<dyn Plugin>) -> Option<DrumStep> {
+        let offset = (self.step % 16) as usize;
+        let mut step = self.pattern.steps[offset];
+        let Some((section, beat)) = metadata.section_at(self.step / 4) else {
+            return Some(step);
+        };
+        if !section.stems.noise {
+            return None;
+        }
+
+        let fills = plugin.drum_fills();
+        if beat + 2 >= section.beats && !fills.is_empty() {
+            // Second half of the last bar
+            let seed = metadata.rng_seed ^ (self.step / 16);
+            let fill = fills[(mix64(seed) % fills.len() as u64) as usize][offset % 8];
+            step.kick = fill & FILL_KICK != 0;
+            step.snare = fill & FILL_SNARE != 0;
+            step.hat = fill & FILL_HAT != 0;
+            step.open_hat = false;
+            step.roll = 1;
+        } else if beat == 0 && offset == 0 && section.kind == SectionKind::Chorus {
+            step.kick = true;
+            step.hat = true;
+            step.open_hat = true;
+        } else {
+            let bar = beat / 4;
+            // The same for a whole bar, so that plugins can plan a figure over several steps
+            let draw = mix64(metadata.rng_seed ^ (self.step / 16) << 20);
+            plugin.vary_step(&mut step, bar, draw);
+        }
+        Some(step)
+    }
+
+    fn hit(
+        &mut self,
+        metadata: &SongMetadata,
+        plugin: &Box<dyn Plugin>,
+        sample_rate: u32,
+        random: &mut Box<dyn Random>,
+    ) {
+        let Some(step) = self.current_step(metadata, plugin) else {
+            return;
+        };
+        if !(step.kick || step.snare || step.hat) {
+            return;
+        }
+
+        let sample_rate = f64::from(sample_rate);
+        let mut samples = Vec::new();
+        samples.resize((sample_rate * MAX_HIT_SECONDS) as usize, 0.0);
+        plugin.sample_step(
+            &step,
+            SampleStepConfig {
+                sample_rate,
+                step_duration: metadata.timing.sixteenth,
+                pattern: step.offset,
+                color: metadata.seed.get(step.offset % 8).copied().unwrap_or(0),
+                random,
+            },
+            &mut samples,
+        );
+        let len = samples.iter().rposition(|&s| s != 0.0).map_or(0, |i| i + 1);
+        if self.ringing.len() < len {
+            self.ringing.resize(len, 0.0);
+        }
+
+        // No two hits of a player are exactly as loud
+        let variation = (mix64(metadata.rng_seed ^ (self.step << 32)) >> 48) as f32 / 65536.0;
+        let velocity = 0.88 + 0.12 * variation;
+        for (out, sample) in self.ringing.iter_mut().zip(&samples[..len]) {
+            *out += sample * velocity;
         }
     }
 }

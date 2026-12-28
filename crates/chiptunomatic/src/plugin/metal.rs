@@ -1,8 +1,8 @@
-use crate::plugin::{Plugin, String, Vec};
+use crate::plugin::{BassPattern, BassTone, Levels, Plugin, Space, String, Vec};
 use crate::synth::{midi_to_hz, sine, square, vibrato_sine};
 use crate::{
     plugin::{overlay_samples, SampleStepConfig},
-    synth::{envelope, noise_burst},
+    synth::{envelope, hat_noise, snare_noise},
     DrumPattern, DrumStep,
 };
 use crate::{BassNote, MelodyNote, StemSample};
@@ -75,6 +75,7 @@ impl Plugin for MetalPlugin {
                 hat: hat[offset] == 1,
                 open_hat: false,
                 offset,
+                roll: 1,
             };
         }
         // Breathing open hat on beat 3 (step 8) or &4 (step 14).
@@ -83,6 +84,56 @@ impl Plugin for MetalPlugin {
         steps[oh].open_hat = true;
 
         DrumPattern { steps }
+    }
+
+    fn bass_patterns(&self) -> &'static [BassPattern] {
+        use BassTone::*;
+        &[
+            &[
+                (2, Root),
+                (1, Root),
+                (1, Root),
+                (2, Root),
+                (1, Root),
+                (1, Root),
+                (2, Root),
+                (1, Root),
+                (1, Root),
+                (2, Fifth),
+                (2, Approach),
+            ],
+            &[
+                (2, Root),
+                (2, Root),
+                (2, Root),
+                (2, Root),
+                (2, Root),
+                (2, Root),
+                (2, Fifth),
+                (2, Approach),
+            ],
+        ]
+    }
+
+    fn melody_density(&self) -> f32 {
+        0.55
+    }
+
+    fn space(&self) -> Space {
+        Space {
+            echo: 0.06,
+            reverb: 0.15,
+        }
+    }
+
+    fn levels(&self) -> Levels {
+        Levels {
+            voice: 0.75,
+            melody: 1.05,
+            bass: 0.47,
+            drums: 0.8,
+            ..Default::default()
+        }
     }
 
     fn sample_melody_note(&self, note: MelodyNote, sample_rate: u32) -> Vec<StemSample> {
@@ -179,7 +230,7 @@ impl Plugin for MetalPlugin {
             let accent = config.pattern == 4 || config.pattern == 12;
             let amp = if accent { 0.36 } else { 0.16 };
             let dur_n = (0.055_f64).min(config.step_duration);
-            let raw = noise_burst(config.sample_rate, config.random, dur_n, amp);
+            let raw = snare_noise(config.sample_rate, config.random, dur_n, amp);
             overlay_samples(
                 &envelope(config.sample_rate, &raw, 0.0, 0.022, 0.0, 0.012),
                 samples,
@@ -197,11 +248,11 @@ impl Plugin for MetalPlugin {
             overlay_samples(
                 &if step.open_hat {
                     let d = (0.090_f64).min(config.step_duration * 2.0);
-                    let s = noise_burst(config.sample_rate, config.random, d, 0.16);
+                    let s = hat_noise(config.sample_rate, config.random, d, 0.16);
                     envelope(config.sample_rate, &s, 0.0, 0.035, 0.08, 0.025)
                 } else {
                     let d = (0.014_f64).min(config.step_duration * 0.32);
-                    noise_burst(config.sample_rate, config.random, d, 0.14)
+                    hat_noise(config.sample_rate, config.random, d, 0.14)
                 },
                 samples,
             );

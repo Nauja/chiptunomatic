@@ -5,14 +5,15 @@
 
 <p align="center"><img src="https://raw.githubusercontent.com/Nauja/chiptunomatic/media/preview-v0.3.0.gif"/></p>
 
-Turn any file into a chiptune. Drop in a binary, an executable, a document — anything. The file name and its byte length are hashed into a deterministic seed, which drives every musical decision: root note, tempo, chord progression, drum pattern, and waveforms. The same file always produces the same tune.
+Turn any file into a chiptune. Drop in a binary, an executable, a document — anything. The file name and its byte length set the frame of the song: key, tempo, chord progression, drum pattern and structure. The bytes themselves write the melody, and every single byte counts. The same file always produces the same tune.
 
-The output is a mix of four synthesized stems at 44 100 Hz:
+The output is a 44 100 Hz stereo mix of synthesized stems:
 
 - **Voice** — mode-specific melodic lead layered over the melody (vibrato sine in Chiptune, FM ney flute in Persian, saturated vocal in Metal, …)
-- **Square** — melody over a pentatonic minor chord progression
+- **Square** — melody over a pentatonic chord progression
 - **Triangle** — bass line
-- **Noise** — kick / snare / hi-hat drum pattern
+- **Noise** — kick / snare / hi-hat drum pattern, with fills
+- **SFX** — video-game effects in Chiptune, vinyl and tape texture in Lofi
 
 The project is a Rust workspace with three crates and a Next.js web UI:
 
@@ -190,18 +191,30 @@ CLI flags (`--volume`, `--muted`, `--mode`) override the config file. Multiple s
 
 The TUI shows real-time waveform charts for all four stems in a 2×2 grid (voice top-left, square top-right, triangle bottom-left, noise bottom-right), a peak bar per stem, a playback progress bar, and a metadata panel (root note, BPM, chord progression, beats, duration).
 
+### From bytes to music
+
+**Reading the file.** The song is made of 4-beat bars and every bar reads an equal share of the file, however big it is. The bytes are folded into a running hash, so changing any byte changes the song from that point on. A file provides one beat every 3 bytes, up to the full song structure (about 720 bytes); smaller files get a shorter song that still has a hook and an ending.
+
+**Themes.** Intro/chorus/outro, verse, pre-chorus and bridge each have a four-bar theme. It is written from the file the first time it is needed, then recalled with small variations drawn from the bytes of the current bar. Busy data (compressed or binary) gives busier melodies than repetitive data (text, padding).
+
+**Harmony.** The chord progression restarts with every section. Notes on beats 1 and 3 and long notes belong to the current chord, the others may pass between them, and each section ends on the root of its chord. The second voice is always a consonant interval below the melody. The song ends on the tonic.
+
+**Bass and drums.** Each mode has its own bass figures; choruses switch to another one. Sections end with a drum fill, and lofi and rap swing.
+
+**Mix.** Levels are balanced per mode, with stereo placement, an echo on the dotted eighth and a light reverb. A soft limiter replaces normalisation, so the volume is constant from the first note.
+
 ### Mode comparison
 
 | | Chiptune | Lofi | Rock | Metal | Persian | Trap | Rap | Medieval | Koto | Toy | Samba |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| **BPM** | 150–179 | 90–108 | 115–145 | 140–175 | 72–90 | 125–154 | 84–99 | 80–100 | 95–119 | 95–114 | 100–115 |
-| **Scale** | Pentatonic minor | Pentatonic minor | Pentatonic minor | Pentatonic minor | Persian (b2, M3, P4, P5) | Pentatonic minor | Pentatonic minor | Dorian pentatonic | Yo pentatonic (M2, P4, P5, M6) | Major pentatonic | Major pentatonic |
-| **Melody** | Square wave | FM Rhodes (tine attack + warm body) + brass pad + near-pure flute + atmospheric pad | Power chord square + soft clip | Power chord square + hard clip | FM ney flute (1:1, β=0.35) + octave whistle | FM bell (4:1, β=2.5) | FM piano (1.5:1, β=1.0) | Additive recorder (3 partials) + KS lute | KS string + faint octave partial | FM tine (3:1, β=1.2) + octave shimmer | FM reedy (2:1, β=0.6) |
-| **Bass** | Triangle wave | Warm electric bass (FM β=0.30) + sub-octave sine | Overdriven triangle | Saturated square, very heavy | Karplus-Strong setar/oud | 808 pitch-sweep sine | Clean punchy sine | Open-fifth organum drone (root + P5) | Karplus-Strong string | Gentle sine | Punchy plucked sine |
-| **Kick** | Square wave | Pitch-sweep sine, soft | Square + sine sub, heavy | Square + sine sub, loud | Sine thump 130–145 Hz (tombak dom) | Pitch-sweep sine, very loud | Square + sine sub, tight | Sine thump + noise transient (tabor) | Sine thump + 50 Hz sub (taiko) | Sine thump, very soft | Pitch-sweep sine, beats 2+4 (surdo) |
-| **Snare** | Noise burst | Noise + 180 Hz body, soft | Loud noise + 200 Hz body | Explosive noise + 220 Hz body | Noise + 380 Hz body, short (tombak tak) | Layered double-hit clap | Noise + 220 Hz body ("bap") | Noise + 100 Hz body (frame drum) + tambourine jingles | Noise + 200 Hz body, restrained | Noise + 150 Hz body, barely audible | Dense noise + 250 Hz body (caixa) |
-| **Hi-hat** | Moderate noise | Very quiet, short | Crisp, loud | Crisp, aggressive (8ths or 16ths) | Very sparse, restrained (finger cymbals) | Tight, metallic | Moderate, unhurried | 4-partial inharmonic bell (cymbala) + metallic transient | Inharmonic kane bell (1:2.4 ratio) | Nearly silent tick | Teleco-teco syncopation, noise + tok tone (tamborim) |
-| **Chords** | Pentatonic minor | Jazz-flavoured minor | I–V–IV rock patterns | Dark minor loops (i–m3–P5, i–m7) | Modal drone (i–M3–i–P4, i–b2–i–M3) | Dark minor loops | Soul/funk minor loops | Root–P4–P5 modal | Yo P4/P5/M6 circular loops | Major pentatonic bright loops | Major pentatonic circular loops |
+| **BPM** | 150–179 | 70–87 | 115–145 | 140–175 | 72–90 | 132–151 | 84–95 | 80–100 | 77–94 | 95–114 | 96–111 |
+| **Scale** | Pentatonic minor | Major (7 notes) | Pentatonic minor | Pentatonic minor | Persian (b2, M3, P4, P5) | Harmonic minor | Natural minor | Dorian pentatonic | Hirajoshi (M2, m3, P5, m6) | Major pentatonic | Major (7 notes) |
+| **Melody** | Square wave | Electric piano jazz chords + vibraphone, guitar or flute lead | Power chord square + soft clip | Power chord square + hard clip | FM ney flute (1:1, β=0.35) + octave whistle | Electric piano or inharmonic FM bell + choir | Chopped electric piano loop + soloist | Additive recorder (3 partials) + KS lute | Lead koto + arpeggios of a second one, shakuhachi | FM tine (3:1, β=1.2) + octave shimmer | Strummed cavaquinho + softer cavaquinho lead |
+| **Bass** | Triangle wave | Round upright-like bass | Overdriven triangle | Saturated square, very heavy | Karplus-Strong setar/oud | Distorted sliding 808, on the kick | Filtered bass, on the kick | Open-fifth organum drone (root + P5) | Bass koto | Gentle sine | Plucked, root and fifth |
+| **Kick** | Square wave | Pitch-sweep sine, soft | Square + sine sub, heavy | Square + sine sub, loud | Sine thump 130–145 Hz (tombak dom) | Short pitch-sweep sine | Pitch-sweep sine + knock, crunchy | Sine thump + noise transient (tabor) | Two-mode sine sweeps + thud (large taiko) | Sine thump, very soft | Three pitch-sweep sines, deepest on beats 2+4 (surdos) |
+| **Snare** | Noise burst | Muffled noise + 185 Hz body, late | Loud noise + 200 Hz body | Explosive noise + 220 Hz body | Noise + 380 Hz body, short (tombak tak) | Three-burst clap on beat 3 | Noise + 192/331 Hz body + room | Noise + 100 Hz body (frame drum) + tambourine jingles | 330 Hz skin + stick (small taiko) | Noise + 150 Hz body, barely audible | Accented sixteenths (caixa) + shaker |
+| **Hi-hat** | Moderate noise | Dusty, swung | Crisp, loud | Crisp, aggressive (8ths or 16ths) | Very sparse, restrained (finger cymbals) | Straight with rolls | Swung, crunchy | 4-partial inharmonic bell (cymbala) + metallic transient | Wood blocks + temple bell | Nearly silent tick | Teleco-teco on a tight skin (tamborim) + bells (agogô) |
+| **Chords** | Pentatonic minor | maj9 / m9 / 13 turnarounds | I–V–IV rock patterns | Dark minor loops (i–m3–P5, i–m7) | Modal drone (i–M3–i–P4, i–b2–i–M3) | Harmonic minor loops | Two- to four-chord soul loops | Root–P4–P5 modal | Slow i–VI–v movements | Major pentatonic bright loops | 6/9, m7 and 9 turnarounds |
 
 ### Chiptune mode
 
@@ -220,7 +233,7 @@ Chiptune mode emulates the sound of a late-1980s game console — NES-style puls
 - *Snare* — noise burst; backbeats (steps 4 and 12) hit at 0.22 amplitude, off-beats at 0.09.
 - *Hi-hat* — closed: 18 ms noise at alternating amplitude (0.10 / 0.05). Open: 90 ms noise with a gentle sustain.
 
-**SFX stem.** Roughly once every 24 melody notes the SFX stem fires a short video-game sound effect. Five types cycle deterministically from the seed:
+**SFX stem.** Once every 24 melody notes the SFX stem fires a short video-game sound effect. Five types cycle deterministically from the seed:
 
 | # | Name | Synthesis | Duration |
 |---|---|---|---|
@@ -230,45 +243,42 @@ Chiptune mode emulates the sound of a late-1980s game console — NES-style puls
 | 3 | Laser | Exponential downward sweep 1800 → 80 Hz, 10 % duty | ~220 ms |
 | 4 | 1-UP | E5–G5–E6–C6–D6–G6 jingle, short-short-long rhythm | ~480 ms |
 
-**Song structure.** The section layout is generated from the seed rather than being fixed, producing ~1 500 distinct song shapes while keeping the same high-level arc. The structure is always: intro → verse → pre-chorus → chorus → verse → pre-chorus → chorus → [bridge →] chorus → outro.
+**Song structure.** The section layout is generated from the seed rather than being fixed, giving many song shapes while keeping the same high-level arc. The structure is always: intro → verse → pre-chorus → chorus → verse → pre-chorus → chorus → [bridge →] chorus → outro.
 
 Each structural parameter is derived from a dedicated bit range of the root seed (bits 0–3 are the root note; bits 8–12 are the BPM offset):
 
 | Seed bits | Parameter | Choices |
 |---|---|---|
-| 16–17 | Verse length | 24 beats (25 %), 28 beats (25 %), 32 beats (50 %) |
+| 16–17 | Verse length | 16 beats (25 %) or 32 beats (75 %) |
 | 18 | Intro / outro length | 16 beats (50 %) or 8 beats (50 %) |
-| 19 | Pre-chorus length | 16 beats (50 %) or 12 beats (50 %) |
-| 20 | Chorus length | 32 beats (50 %) or 28 beats (50 %) |
+| 19 | Pre-chorus length | 16 beats (50 %) or 8 beats (50 %) |
+| 20 | Chorus length | 32 beats (50 %) or 24 beats (50 %) |
 | 21–22 | Silence after each chorus | 0.3 / 0.5 / 0.7 / 1.0 s (25 % each) |
 | 23–24 | Voice active in verse | Yes (~25 %, both bits set) or No (~75 %) |
 | 25 | Bridge present | Yes (50 %) or No (50 %) |
-| 26 | Bridge length | 16 beats (50 %) or 12 beats (50 %) |
+| 26 | Bridge length | 16 beats (50 %) or 8 beats (50 %) |
+
+Every mode uses this structure except Rock, which has a fixed one, and Lofi, Rap and Trap, which have their own.
 
 ### Lofi mode
 
-Lofi mode targets the lofi hip-hop sound: warm Rhodes piano, electric bass, laid-back jazz chords, and the characteristic background texture of vinyl and tape.
+Warm and jazzy "beats to study to": chords in front, a sparse lead, dusty drums and a worn tape.
 
-**Tempo and chords.** BPM sits between 90 and 108 — in the lofi hip-hop range. Chord progressions are drawn from a jazz-flavoured table (e.g. i – m7 – P5 – m7) rather than the straight pentatonic loops used in chiptune mode.
+**Tempo and chords.** BPM ranges from 70 to 87. Lofi is the only mode built on the seven-note major scale, which jazz chords need. Six turnarounds (e.g. ii – V – I – vi) use maj9, m9, m7 and 13 chords. The chord names shown in the metadata include the quality, e.g. `Bm9 – E13 – Amaj9 – F#m9`.
 
-**Melody — Rhodes electric piano + brass pad + flute.** The melody is pitched one octave below the standard register so it sits in the warm C3–C4 range. Five voices layer together:
-- *Tine attack* — a high modulation index (β=2.8, 2:1 ratio) creates a bright initial "ding" at 25 % amplitude. An ADSR envelope collapses it to silence in ~55 ms — it only exists for the transient.
-- *Tine body* — a low modulation index (β=0.45, 2:1 ratio) gives the warm, slightly bell-like sustain at 20 % amplitude.
-- *Harmony* — the same low-β FM formula applied to the harmony pitch at 9 % amplitude, giving each chord note a soft accompaniment voice.
-- *Warm brass pad* — FM at a 1:1 ratio with β=1.8 on the harmony pitch. The moderate β produces the closed, buzzy spectrum of a muted brass section at 11 % amplitude. A slow 40 ms attack lets it swell in under the Rhodes attack transient rather than competing with it.
-- *Lead flute* — a near-pure sine (16 %) with very faint 2nd and 3rd harmonics (1.2 % and 0.4 %) for a slight cylindrical-bore colour. A 20 ms attack mimics breath building before the tone speaks.
-- *Atmospheric pad* — a second FM pad (β=0.70, 1:1 ratio, 5.5 % amplitude) at the harmony pitch with an 80 ms slow-swelling attack. Sits underneath the other voices as harmonic glue.
+**Square stem — electric piano.** This stem plays chords rather than the melody. The bass has the root, so the piano plays the other notes, arranged to move as little as possible from one chord to the next. The file picks the rhythm of the chords. Each one is slightly rolled and behind the beat.
 
-**Bass — electric bass.** FM synthesis at a 2:1 ratio with a low β (0.30) gives the slight low-mid warmth of a neck-picked electric without adding high-frequency brightness. A sub-octave sine at half the fundamental frequency (12 %) adds the weight characteristic of lofi hip-hop bass.
+**Voice stem — lead.** Short phrases separated by long rests. The seed picks the instrument: vibraphone, muted jazz guitar or breathy flute.
 
-**Drums.** All three drum voices are softened:
-- *Kick* — a pitch-sweeping sine from 100 Hz down to 45 Hz over ~150 ms, shaped like a boom-bap thud.
-- *Snare* — a short noise burst blended with a 180 Hz sine body tone. Backbeats (steps 4 and 12) hit at full amplitude; other snare hits are halved.
-- *Hi-hat* — very quiet and short; open hats are slightly longer noise at low amplitude.
+**Bass.** A round, upright-like tone kept in the low register whatever the key, sliding slightly into each new note.
 
-**SFX stem — vinyl and tape texture.** The SFX stem carries the lofi atmosphere continuously across every melody note:
-- *Tape hiss* — a chained-LCG white noise floor at 0.6 % amplitude, present for the full duration of every note. The chained generator (each sample state feeds the next) produces flat-spectrum noise with the even background texture of a tape-recorded signal.
-- *Vinyl crackle* — approximately 8 % of melody notes trigger a short sharp pop (2–5 ms, 15–23 % amplitude) at the start of the note window. Amplitude and duration vary from pop to pop; the result is fully deterministic (seeded from the note's byte position) so the same file always produces the same crackle pattern.
+**Drums.** Soft kick, muffled snare dragging 14 ms behind the beat, ghost notes and heavily swung sixteenths. The drums drop out before a new section instead of playing a fill, and rest during the bridge.
+
+**Structure.** A loop whose layers come and go: intro → beat → lead → beat → break without drums → lead → beat → outro. The intro starts muffled and opens up, the outro fades away, and there are no silences. The seed picks the length of most sections.
+
+**SFX stem — hiss and crackle.** Continuous tape hiss and random vinyl ticks, drawn from the bytes of the file.
+
+**Tape.** The whole mix goes through a tape model: slow pitch drift (wow), a faster and smaller one (flutter), dull highs and gentle saturation. The kick slightly pushes the other instruments down.
 
 ### Persian mode
 
@@ -291,33 +301,37 @@ Persian mode is the most harmonically distinctive mode in the collection. It rep
 
 ### Rap mode
 
-Rap mode targets the boom-bap sound of classic hip-hop — groove-driven, head-nodding, built around a strong kick-and-snare backbone rather than the heavy sub-bass and frantic hi-hats of trap.
+90s boom-bap: a chopped minor loop, crunchy drums and a deep bass.
 
-**Tempo and chords.** BPM sits between 84 and 99 — slower than any other mode and aimed at that deliberate, swaggering feel. Chord progressions are soul/funk-influenced minor loops with simple, hypnotic movement (e.g. i – IV – i – V, i – m3 – IV – m3) that repeat comfortably under a verse.
+**Tempo and chords.** BPM ranges from 84 to 95. Short loops in natural minor go back and forth between a few soul chords (e.g. `Am9 – Dm9`), and hardly change during the song, as a sample would.
 
-**Melody.** The lead uses FM synthesis with a moderate modulation ratio (1.5:1) and a low modulation index (1.0). This produces a warm, piano-like tone with mid-range presence — closer to a Fender Rhodes or a soul keyboard than the lofi electric piano (which uses a 2:1 ratio) or the metallic trap bell (4:1). The envelope has a 4 ms attack, a 180 ms decay to a 45 % sustain, and an 80 ms release, giving each note a clear pluck with a mellow body.
+**Square stem — the sample.** Chords cut short like chops from an old record, played by an electric piano, then degraded by a sampler model (22 kHz, 9 bits).
 
-**Bass.** A clean sine wave follows the chord root at moderate amplitude (0.45), with a fast 7 ms decay to a 60 % sustain. No pitch sweep, no overdrive — the bass is melodic and punchy, staying present in the mix without dominating it the way an 808 does.
+**Voice stem — soloist.** Short phrases during the hooks: muted trumpet, flute, vibraphone or guitar. Verses leave the space to a rapper.
 
-**Drums.** The boom-bap pattern is the defining element:
-- *Kick ("boom")* — a square wave at ~72–87 Hz layered with a 52 Hz sine sub. Both have a short 80–100 ms decay to silence. Patterns are syncopated from a dedicated table: the "boom" always lands on beat 1, but the second hit falls on an off-beat rather than squarely on beat 3 — either at beat 1 + 3 + &3, beat 1 + &2 + 3, or beat 1 + &3 + 4. That loose, swaggering second kick is the rhythmic signature of boom-bap.
-- *Snare ("bap")* — noise burst blended with a 220 Hz pitched body tone. Backbeats (steps 4 and 12) hit at full amplitude. Some pattern variants include ghost notes at off-beat positions (e.g. &2 or &3); those positions fall outside the accent check so they play at half amplitude automatically, giving the characteristic ghost-hit texture of boom-bap drumming.
-- *Hi-hat* — sparse and unhurried, drawn from a dedicated table: quarter notes only, sparse 8ths, or straight 8ths. No rapid subdivisions. Open hat on beat 3 (seed-dependent) adds a brief breath between the backbeats.
+**Triangle stem — bass.** A filtered bass playing exactly with the kick.
+
+**Drums.** Heavy kick, cracking snare on 2 and 4, swung hats and ghost notes that change from bar to bar, all through a 26 kHz, 10-bit sampler model.
+
+**SFX stem.** Vinyl hiss and crackle.
+
+**Structure.** Intro with the loop behind a filter → verse → hook → verse → drum break → hook → fade-out. The beat stops or stutters before each new section.
 
 ### Trap mode
 
-Trap mode is built around the three defining elements of the genre: the 808 bass, the stuttered hi-hat, and the punchy clap.
+Dark, half-time trap: sliding 808s, minor keys and bells, and rolling hi-hats.
 
-**Tempo and chords.** BPM sits between 125 and 154. Chord progressions are drawn from a dark, minor-heavy table that stays close to the root — loops like i – m3 – i – m7 and i – m7 – m3 – P5 — giving the harmonic motion that ominous, circular quality typical of trap.
+**Tempo and chords.** BPM ranges from 132 to 151, felt at half speed because the clap lands on beat 3. The scale is the harmonic minor, whose raised seventh gives a sinister colour. One four-bar loop runs through the whole song with hardly any variation.
 
-**Melody.** The lead uses FM synthesis with a high modulation ratio (4:1) and a moderate modulation index (2.5). This pushes energy into the upper harmonics and produces the bright, metallic, bell-like pluck sound common in trap beats. The envelope decays very fast — 2 ms attack, 150 ms decay to a low 10 % sustain — so each note has a sharp transient and almost no sustained body. A quieter harmony voice is layered underneath using the same formula.
+**Square stem — lead.** An electric piano or a glassy, inharmonic FM bell depending on the seed, with a quiet second voice below, through a wide echo and reverb.
 
-**Bass.** The iconic 808 sound is approximated with a pitch-sweeping sine wave. The note starts at 2.2× its target frequency and sweeps down to the actual pitch with an exponential decay (rate 12), then sustains there at 70 % amplitude for the rest of the note duration. This produces the "wub" or "slide" character — the sound starts bright and settles into the sub-bass register. Amplitude is high (0.60) to make it physically felt in the mix.
+**Voice stem — choir.** Two slightly detuned singers on "ah", an octave below the lead. They come in for the drops.
 
-**Drums.** The drum voices are the heart of the trap sound:
-- *Kick* — a pitch sweep from 180 Hz down to 42 Hz spanning the entire 16th-note step window (the full envelope is used — attack, decay into silence, and a tail release). Very loud (80 % amplitude) for maximum impact. Patterns are sparse — beat 1 alone, beats 1+3, or a syncopated beat-1 + &2 — so the kick stays out of the way of the heavy 808 bass.
-- *Clap* — replaces the standard snare and is locked to beats 2 and 4 (steps 4 and 12) in every pattern variant. On those accented positions two noise bursts are layered: the second arrives 8 ms after the first, widening the clap and giving it that characteristic slapped, layered sound. Non-accented hits are a single quieter burst.
-- *Hi-hat* — crisp and short, drawn from dedicated rapid-stutter pattern tables rather than the generic 8th/16th-note defaults. Three variants: a 3+2+3 stutter grouping, a triplet-cluster pattern, and a rolling 16th-note figure. An open hat is placed on the "and" of beat 2 (step 6) or the "and" of beat 4 (step 14) depending on the seed, adding a longer ring at a rhythmically prominent position.
+**Triangle stem — 808.** A distorted sine that always hits together with the kick, holds until the next one, and slides from note to note.
+
+**Drums.** Short hard kick, a clap made of three quick bursts, and straight hi-hats broken by rolls of 2 to 4 strokes per sixteenth that change in every bar. Sections end with a snare build-up or a sudden silence.
+
+**Structure.** Filtered intro → drop → stripped verse → drop → rhythm section alone → break rising from under water → drop → outro. The seed picks the length of the middle sections.
 
 ### Metal mode
 
@@ -357,7 +371,7 @@ Medieval mode is the most harmonically distinctive — it replaces the pentatoni
 
 **Tempo and chords.** BPM sits between 80 and 100 — unhurried and processional. Chord progressions are restricted to the root, perfect fourth, and perfect fifth (e.g. i – P5 – P4 – P5, i – P4 – i – P5). These are the intervals that defined medieval polyphony: no thirds, no sevenths, just open perfect consonances that give the music its characteristic spaciousness and modal ambiguity.
 
-**Scale.** Unlike every other mode, medieval uses a different melodic scale: `[0, 2, 5, 7, 10]` — a Dorian pentatonic. The walking melody algorithm operates on this scale, so all melodic steps and harmony notes are drawn from it. The absence of the minor third makes the mode feel neither clearly major nor minor — exactly the tonal quality of Gregorian and early secular music.
+**Scale.** Unlike every other mode, medieval uses a different melodic scale: `[0, 2, 5, 7, 10]` — a Dorian pentatonic. The melody algorithm operates on this scale, so all melodic steps and harmony notes are drawn from it. The absence of the minor third makes the mode feel neither clearly major nor minor — exactly the tonal quality of Gregorian and early secular music.
 
 **Melody.** Two voices layer to form a two-part texture:
 - *Recorder (lead)* — additive synthesis with three near-harmonic partials on the melody pitch: a strong fundamental (amplitude 0.32), a faint second harmonic at ~8 % (0.026), and a fainter third harmonic at ~4 % (0.013). Stacking these partials gives the slightly hollow, breathy character of a wooden recorder without any buzz or edge. The envelope has a slow 22 ms attack — real recorders need time before the tone speaks cleanly — a short 30 ms decay to a high 88 % sustain, and a 100 ms release so notes flow legato.
@@ -372,20 +386,21 @@ Medieval mode is the most harmonically distinctive — it replaces the pentatoni
 
 ### Koto mode
 
-Koto mode is the only mode that uses a genuine physical model rather than waveform synthesis for the melody: the Karplus-Strong algorithm, which physically models a plucked string. The overall character targets the bright, energetic sound of matsuri (festival) koto playing rather than contemplative solo koto.
+A small Japanese ensemble around a koto, slow and spacious.
 
-**Tempo and chords.** BPM sits between 95 and 119 — moderately fast and celebratory. Chord progressions are drawn from the Yo pentatonic scale using circular I–IV–V movements (e.g. root – P4 – P5 – P4, root – P5 – M6 – P5) that feel perpetually in forward motion without a strong Western resolve.
+**Tempo and chords.** BPM ranges from 77 to 94. The scale is hirajoshi `[0, 2, 3, 7, 8]`, the usual tuning of the koto and the scale of *Sakura*. Slow movements around the tonic only use the degrees that have a fifth in this scale.
 
-**Scale.** Koto uses the Yo pentatonic `[0, 2, 5, 7, 9]` (root, M2, P4, P5, M6) — the bright, open Japanese folk scale used in matsuri music. Unlike the darker Hirajoshi scale (which has a m3 and m6), Yo has only major and perfect intervals, giving every phrase an unambiguously upbeat character. The melody walking algorithm runs on this scale, so every step and harmony note is drawn from it.
+**Voice stem — lead koto.** Each string is the sum of the modes of a string plucked near its end, the high ones dying first, with the touch of an ivory pick. Strings keep ringing under the next notes. Strong notes are doubled an octave below, and long ones may receive a gesture of koto players: a pressed string gliding up to its note, a vibrato, the same string repeated faster and faster, or a run down the strings.
 
-**Melody — Karplus-Strong synthesis.** A delay line of length `sample_rate / frequency` is initialised with deterministic pseudo-random noise seeded from the note pitch, then on every sample the output is the average of the current and the previous delay-line value. This one-pole averaging filter damps high-frequency energy faster than low-frequency energy on each pass through the buffer, so the initial noisy burst decays into a near-pure tone over time — exactly what happens when a string vibrates and loses energy to friction. Because higher notes have shorter delay lines, they complete more filter passes per unit time and decay faster; lower notes ring longer. No explicit envelope is needed: the decay is a natural consequence of the physics. A faint octave partial (a second KS voice at twice the frequency, amplitude 0.08) adds the upper-harmonic brightness of high-tension festival strings — audible as a brief shimmer at the note attack that vanishes as the fundamental sustains. A 10 ms linear fade-out is applied only at the very end of the note window to prevent a click at the boundary.
+**Square stem — second koto.** Arpeggios on softer strings.
 
-**Bass.** A second Karplus-Strong voice at the bass register. The longer delay line at lower pitches means the bass strings ring noticeably longer than the melody strings, naturally providing a sustained, resonant low-end under the plucked melody.
+**Triangle stem — bass koto.** Thick strings on the root and fifth.
 
-**Percussion.** More prominent than in contemplative koto styles, reflecting the festival context:
-- *Taiko kick* — a pitched sine at 78–96 Hz (55 % amplitude) layered with a 50 Hz sub-bass sine (25 %) for physical low-end weight. Decay ~120 ms. Significantly louder than the solo-koto version.
-- *Hand percussion* — noise + 200 Hz body tone at 6–12 %. Restrained, keeps the strings in focus.
-- *Kane bell* — two sines at an inharmonic 1 : 2.4 frequency ratio (fundamental 1 250–1 450 Hz) produce the struck-metal ring of a small Japanese kane bell. Closed hits decay in ~25 ms; open-hat steps ring for ~80 ms with a brief sustain.
+**SFX stem — shakuhachi.** A breathy bamboo flute following the melody a little freely, in the choruses and in a quiet solo.
+
+**Drums.** Sparse on purpose: a large taiko, a small one that may end a phrase with a roll, wood blocks, and a temple bell opening each phrase.
+
+**Structure.** Koto alone → verse with the other strings → chorus with everybody → shakuhachi solo → verse → chorus → fade-out.
 
 ### Toy mode
 
@@ -408,23 +423,26 @@ The octave shimmer is a second FM voice at the same parameters pitched one octav
 
 ### Samba mode
 
-Samba mode captures the energy and drive of Brazilian samba — fast, bright, and built around a strong rhythmic backbone of layered percussion.
+A roda de samba: strummed cavaquinho, a syncopated melody, a walking bass and a full batucada.
 
-**Tempo and chords.** BPM sits between 100 and 115 — urgent and dancing. Chord progressions are drawn from the major pentatonic scale in circular, hypnotic loops (e.g. root – P5 – M3 – P5, root – M3 – root – P5) that feel perpetually in motion without a strong resolve.
+**Tempo and chords.** BPM ranges from 96 to 111. The scale is the major scale, with turnarounds of four rich chords that always fall back on the tonic (e.g. `A6/9 – F#m7 – Bm7 – E9`).
 
-**Scale.** Like Toy mode, Samba uses the major pentatonic: `[0, 2, 4, 7, 9]` (root, M2, M3, P5, M6). The bright, tension-free intervals keep the mood celebratory and upbeat throughout.
+**Square stem — cavaquinho.** Plucked strings strummed up and down, with a nylon guitar an octave below. They play teleco-teco rhythms that lean on the beat in the first half of the bar and avoid it in the second.
 
-**Melody.** FM synthesis with a 2:1 modulator ratio and β=0.6. This sits between the warmth of the lofi electric piano (β=0.7) and the pure recorder (β=0.25) — crisp and reedy without going metallic. The envelope has a 2 ms attack, 150 ms decay to a 25 % sustain, and a 60 ms release: each note articulates clearly and quickly, matching the fast note density of samba phrasing. A harmony voice is layered at half the amplitude using the same formula.
+**Voice stem — lead.** A second cavaquinho with a softer tone than the strummed one, and a quieter voice below the melody. Its phrases have their own syncopated rhythms, many with the short-long-short figure typical of Brazilian music.
 
-**Bass.** A punchy sine wave with a very fast 70 ms decay to a 15 % sustain — the amplitude falls away almost immediately after the attack, mimicking the short, popping character of a plucked bass guitar string. This rhythmically tight bass locks in with the surdo rather than hanging in the mix as a sustained tone.
+**Triangle stem — bass.** A round plucked bass going from the root to the fifth, pushed by a sixteenth, and leading into the next chord.
 
-**Drums.** Samba's identity is almost entirely rhythmic, so each voice has its own dedicated pattern table instead of the generic shared patterns used by other modes.
+**Drums.**
+- *Surdos* — three sizes: a short one on beats 1 and 3, the deepest on beats **2 and 4**, which makes the music sway, and a third one cutting between them.
+- *Caixa and shaker* — on all the sixteenths, leaning on the first and last of each beat.
+- *Tamborim* — one of three teleco-teco figures, in the same direction as the cavaquinho.
+- *Agogô* — two iron bells joining every other phrase.
+- *Repinique* — calls the next section while the others stop.
 
-- *Surdo (kick)* — marks the contratempos on **beats 2 and 4** (steps 4 and 12 in the 16-step grid), not beats 1 and 3. This reversed beat placement is the single most defining characteristic of samba. Three pattern variants are available: the standard marcação (beats 2+4 only), a version that adds a hit on beat 1, and a cortador-flavoured variant that inserts an off-beat hit between beats 3 and 4. Synthesis uses a pitch sweep starting at 1.5× the target frequency (60–75 Hz) and settling to the fundamental over a 280 ms resonant decay, giving the boom-and-settle character of a large bass drum head.
+**SFX stem.** The laughing glides of a cuíca, in the choruses and the percussion break.
 
-- *Caixa (snare)* — the driving force of samba, played dense and relentlessly. Three patterns: all 16th notes (the most characteristic caixa texture), all 8th notes, and a repinique-style syncopation. Accents fall on 8th-note positions (even steps) regardless of which pattern is active; 16th-note offbeats are played at roughly half amplitude. Synthesis is a very fast noise burst (30 ms zero-to-silence decay) blended with a 250 Hz body tone for crack.
-
-- *Tamborim (hi-hat)* — plays one of three classic samba syncopated figures rather than a simple subdivision: the dense teleco-teco (1 . 1 . 1 1 . 1 . 1 . 1 1 . 1 .), the sparse teleco-teco (1 . . 1 . 1 . . 1 . . 1 . 1 . .), or the cruzado 3+3+2 pattern (1 . . 1 . . 1 . 1 . . 1 . . 1 .). Synthesis adds a brief 1 400–1 700 Hz sine "tok" tone on top of the noise burst, giving the instrument the wood-frame-and-metal-head timbre of a real tamborim rather than plain noise.
+**Structure.** Strings alone → verse → chorus → percussion break → verse → chorus → fade-out.
 
 ## Feedback & Support
 

@@ -1,6 +1,6 @@
 # chiptunomatic
 
-The core synthesis library. Turns any byte sequence into a deterministic chiptune: the same file name and byte length always produce the same music.
+The core synthesis library. Turns any byte sequence into a deterministic chiptune: the same file name and content always produce the same music. The name and length set the key, tempo, chords, drums and structure; every byte of the content shapes the melody.
 
 The library is `no_std` + `alloc` with an optional `std` layer, so it works on native targets and in WebAssembly (`wasm32-unknown-unknown`).
 
@@ -8,34 +8,33 @@ The library is `no_std` + `alloc` with an optional `std` layer, so it works on n
 
 ```toml
 [dependencies]
-chiptunomatic = "0.3"
+chiptunomatic = "0.4"
 ```
 
 For WebAssembly in a JS host, enable the `js` feature so `getrandom` uses its JS backend:
 
 ```toml
 [dependencies]
-chiptunomatic = { version = "0.3", default-features = false, features = ["js", "std"] }
+chiptunomatic = { version = "0.4", default-features = false, features = ["js", "std"] }
 ```
 
 ## Quick start
 
 ```rust
-use chiptunomatic::{random::StdRandom, Chiptunomatic};
+use chiptunomatic::{consumer::Consume, Chiptunomatic};
 
-// Build an instance with all built-in modes and a seeded RNG.
-let mut chip = Chiptunomatic::default()
-    .with_default_plugins()
-    .with_random(Box::new(StdRandom::new()));
+// Build an instance with all built-in modes.
+let mut chip = Chiptunomatic::default().with_default_plugins();
 
 // Load metadata from a file (derives seed from filename + byte length).
 let meta = chip.load_song_metadata_from_path("my_file.bin")?;
 println!("BPM: {}  duration: {}", meta.bpm, meta.total_duration_str);
 
-// Collect every mixed sample into a Vec<Sample>.
+// Feed the content, then collect every mixed sample into a Vec<Sample>.
+chip.extend(&std::fs::read("my_file.bin")?);
 let samples: Vec<_> = chip.samples();
 for s in &samples {
-    // s.value is the mixed mono f32 in roughly [-1, 1].
+    // s.left and s.right are the stereo mix in ]-1, 1[, s.value their mono average.
     // s.stems gives per-stem (voice, square, triangle, noise) floats.
 }
 ```
@@ -66,7 +65,7 @@ Key fields on `SongMetadata`:
 | `root_semitone` | `u8` | Root note (0 = C) |
 | `chord_description` | `String` | Human-readable chord loop (e.g. `"C – Eb – G – Eb"`) |
 | `total_beats` | `u64` | Total number of beats |
-| `total_duration` | `f64` | Duration in seconds |
+| `total_duration` | `f64` | Exact duration in seconds, silences included |
 | `data_byte_len` | `u64` | Byte length used as seed |
 
 ## Streaming synthesis (`SampleReader`)
@@ -75,11 +74,9 @@ For large files, generate samples on the fly from any `std::io::Read` source wit
 
 ```rust
 use std::fs::File;
-use chiptunomatic::{random::StdRandom, Chiptunomatic, Sample};
+use chiptunomatic::{Chiptunomatic, Sample};
 
-let mut chip = Chiptunomatic::default()
-    .with_default_plugins()
-    .with_random(Box::new(StdRandom::new()));
+let mut chip = Chiptunomatic::default().with_default_plugins();
 
 chip.load_song_metadata_from_path("big_file.bin")?;
 
@@ -93,7 +90,7 @@ loop {
         break; // end of stream
     }
     for sample in &buf[..n] {
-        // process sample.value (mixed mono f32)
+        // process sample.left and sample.right
     }
 }
 ```
@@ -102,7 +99,7 @@ loop {
 
 ## Mixer and stem control
 
-Each track has four stems — **voice**, **square** (melody), **triangle** (bass), **noise** (drums) — plus a master output. All are controlled through `MixerConfig`:
+Each track has five stems — **voice**, **square** (melody), **triangle** (bass), **noise** (drums), **sfx** — plus a master output. All are controlled through `MixerConfig`:
 
 ```rust
 use chiptunomatic::{MasterOutput, MixerConfig, StemOutput};
@@ -116,12 +113,13 @@ chip.mixer_mut().set_config(MixerConfig {
     square_output:   StemOutput { volume: 1.0, muted: false, solo: true },  // melody only
     triangle_output: StemOutput { volume: 1.0, muted: true,  solo: false }, // bass muted
     noise_output:    StemOutput { volume: 1.0, muted: false, solo: false },
+    sfx_output:      StemOutput { volume: 1.0, muted: false, solo: false },
 });
 ```
 
 Multiple solos are additive: every stem whose `solo` flag is `true` is heard; the rest are silenced.
 
-`Sample::value` is the normalised, mixed mono f32. `Sample::stems` exposes the raw per-stem floats before mixing, useful for visualisation or custom mixing.
+`Sample::left` and `Sample::right` are the final stereo mix and `Sample::value` their mono average. `Sample::stems` exposes the per-stem floats before the effects and the limiter, useful for visualisation or custom mixing.
 
 ## Modes
 
@@ -138,13 +136,14 @@ chip.set_mode(&"rock".to_string())?;
 | Mode | Character |
 |---|---|
 | `chiptune` | Classic 8-bit square / triangle / noise |
+| `lofi` | Jazz chords on electric piano, dusty swung drums, worn tape |
 | `rock` | Power chords, overdriven bass, loud kit |
 | `metal` | Hard-clipped power chords, double-kick patterns |
-| `rap` | Boom-bap FM piano, punchy sine bass |
-| `trap` | FM bell melody, 808 pitch-sweep bass, stutter hi-hats |
+| `rap` | 90s boom-bap: chopped soul loop, crunchy drums, bass on the kick |
+| `trap` | Half-time: dark keys and bells, sliding 808, rolling hi-hats |
 | `toy` | FM kalimba tines with octave shimmer |
-| `samba` | Reedy FM melody, surdo on beats 2 & 4, teleco-teco tamborim |
-| `koto` | Karplus-Strong plucked strings, Hirajoshi pentatonic |
+| `samba` | Strummed cavaquinho, syncopated melody, full batucada with surdos on beats 2 & 4 |
+| `koto` | Koto ensemble in the hirajoshi scale: ringing strings, shakuhachi, sparse taiko |
 
 ## Custom mode (Plugin)
 
@@ -159,7 +158,9 @@ struct MyPlugin;
 impl Plugin for MyPlugin {
     fn mode(&self) -> &'static str { "my_mode" }
     // … override tempo_from_seed, chord_progression_from_seed, drum_pattern_from_seed,
-    //   melody_sample, bass_sample, voice_sample as needed.
+    //   sample_melody_note, sample_bass_note, sample_voice_note, bass_patterns, drum_fills,
+    //   melody_density, swing, levels, space, chords, sample_chord,
+    //   sparse_melody, looped, bass_follows_kick, low_bass, rhythms, comping, vary_step, shape, tape as needed.
 }
 
 chip.register_plugin(Box::new(MyPlugin));
@@ -168,22 +169,18 @@ chip.set_mode(&"my_mode".to_string())?;
 
 ## Custom random
 
-Provide any `Random` implementation to control how stochastic elements (drum fills, slight pitch variation, etc.) are generated. Use `NoRandom` (the default) for fully deterministic, RNG-free output:
+The noise of the drums comes from a `Random` implementation, seeded by each song. The default, `SeededRandom`, gives the same sequence on every platform and version, so keep it if songs must be reproducible. `StdRandom` is also deterministic, but its sequence may change with the version of the `rand` crate:
 
 ```rust
-use chiptunomatic::random::{NoRandom, StdRandom};
+use chiptunomatic::random::StdRandom;
 
-// Fully deterministic — no random calls.
-let chip = Chiptunomatic::default();
-
-// Seeded standard RNG — deterministic but with musical variation.
 let chip = Chiptunomatic::default()
     .with_random(Box::new(StdRandom::new()));
 ```
 
 ## WAV export
 
-With the `wav` feature (included in `default`), convert any file directly to a WAV on native targets:
+With the `wav` feature (included in `default`), convert any file directly to a stereo WAV on native targets:
 
 ```rust
 chip.file_to_wav("input.bin", "output.wav")?;
@@ -206,4 +203,4 @@ This calls `load_song_metadata_from_path` and streams synthesis internally; no l
 use chiptunomatic::constants::SAMPLE_RATE; // 44_100 u32
 ```
 
-All synthesis runs at 44 100 Hz mono. `Sample::value` is a normalised `f32` in roughly `[-1, 1]` — scale to `i16` with `(value * 32767.0) as i16` for 16-bit PCM.
+All synthesis runs at 44 100 Hz. `Sample::to_pcm16` gives the left and right channels as 16-bit PCM.

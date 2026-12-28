@@ -1,7 +1,7 @@
 "use client";
 
 import type { ChiptuneSongInfo } from "./chiptunomatic-types";
-import { concatenatePcmChunksToInt16, pcm16MonoToWav } from "./wav-mono-i16";
+import { BYTES_PER_FRAME, concatenatePcmChunksToInt16, pcm16ToWav } from "./wav-i16";
 import type {
   MainGenerateMessage,
   MainGetModesMessage,
@@ -23,10 +23,10 @@ function wasmGlueHref(): string {
 
 /** Optional observers while PCM chunks stream from the worker (before [`wav_end`]). */
 export interface ChiptuneStreamingHooks {
-  /** Little-endian mono i16 payloads in synthesis order — concatenate into the WAV data segment. */
+  /** Little-endian interleaved stereo i16 payloads in synthesis order — concatenate into the WAV data segment. */
   onPcmChunk?: (pcmBytes: Uint8Array) => void;
   /**
-   * Fully valid mono‑16 WAV after each coarse slice of PCM (built on the UI thread).
+   * Fully valid 16-bit stereo WAV after each coarse slice of PCM (built on the UI thread).
    * Defaults to firing about once per second (`intermediateEveryPcmSamples`).
    */
   onIntermediateMono16Wav?: (wavBytes: Uint8Array) => void;
@@ -69,7 +69,7 @@ function maybeIntermediateWavFromStream(p: PendingHandlers): void {
 
   if (s.samplesSinceIntermediate >= s.intermediateThreshold) {
     const pcmCombined = concatenatePcmChunksToInt16(s.pcmParts);
-    hook(pcm16MonoToWav(pcmCombined, s.sampleRateHz));
+    hook(pcm16ToWav(pcmCombined, s.sampleRateHz));
     s.samplesSinceIntermediate = 0;
   }
 }
@@ -85,7 +85,7 @@ function appendPcmChunk(p: PendingHandlers, pcm: ArrayBuffer): void {
   part.set(u8);
   s.pcmParts.push(part);
 
-  const samplesAdded = u8.byteLength >>> 1;
+  const samplesAdded = u8.byteLength / BYTES_PER_FRAME;
   s.samplesSinceIntermediate += samplesAdded;
 
   try {
@@ -159,7 +159,7 @@ function installWorkerListener(w: Worker) {
 
       const pcmMerged = concatenatePcmChunksToInt16(stream.pcmParts);
       void d.totalPcmSamples;
-      const wav = pcm16MonoToWav(pcmMerged, stream.sampleRateHz);
+      const wav = pcm16ToWav(pcmMerged, stream.sampleRateHz);
       try {
         p.streaming?.onIntermediateMono16Wav?.(wav);
       } catch {
@@ -226,7 +226,7 @@ export function getMusicModes(): Promise<string[]> {
 }
 
 /**
- * Streams metadata from the worker, then transports mono PCM in chunks and returns a finished WAV blob.
+ * Streams metadata from the worker, then transports stereo PCM in chunks and returns a finished WAV blob.
  */
 export async function runChiptunomaticGeneration(
   file: File,

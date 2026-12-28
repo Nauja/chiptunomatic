@@ -2,12 +2,11 @@
 //!
 //! Replaces the old three-stage `SongNoteReader` / `SampleGenerator` / `IterMix` /
 //! `DrumSampleGenerator` pipeline with a single object that accepts raw file bytes and returns
-//! little-endian mono i16 PCM on each call.
+//! little-endian interleaved stereo i16 PCM on each call.
 
 use chiptunomatic::{
     consumer::Consume,
     constants::SAMPLE_RATE,
-    random::StdRandom,
     Chiptunomatic, StemOutput,
 };
 use wasm_bindgen::prelude::*;
@@ -15,7 +14,7 @@ use wasm_bindgen::prelude::*;
 use crate::{MetadataSource, SongMetadataView};
 
 /// Incremental synthesizer: feed raw file bytes with [`consumeBytes`] to receive back
-/// little-endian mono i16 PCM for each call.
+/// little-endian interleaved stereo i16 PCM for each call.
 ///
 /// Replaces the old `SongNoteReader` + `SampleGenerator` + `IterMix` + `DrumSampleGenerator`
 /// pipeline. Drums, mixing, and all stems are handled internally.
@@ -27,7 +26,7 @@ use crate::{MetadataSource, SongMetadataView};
 /// const CHUNK = 4096;
 /// for (let off = 0; off < input.length; off += CHUNK) {
 ///   const pcm = synth.consumeBytes(input.subarray(off, off + CHUNK));
-///   // pcm is a Uint8Array of LE i16 samples — two bytes per sample
+///   // pcm is a Uint8Array of LE i16 stereo frames — four bytes per frame
 /// }
 /// synth.free();
 /// ```
@@ -42,8 +41,7 @@ impl WasmIncrementalSynthesizer {
     #[wasm_bindgen(js_name = withMetadata)]
     pub fn with_metadata(metadata: &SongMetadataView) -> WasmIncrementalSynthesizer {
         let mut chip = Chiptunomatic::default()
-            .with_default_plugins()
-            .with_random(Box::new(StdRandom::new()));
+            .with_default_plugins();
         let _ = chip.set_mode(&metadata.mode_name);
         match &metadata.source {
             MetadataSource::String(name) => {
@@ -60,7 +58,7 @@ impl WasmIncrementalSynthesizer {
     }
 
     /// Feed `data` bytes and return all PCM samples generated from them as little-endian i16
-    /// bytes (two bytes per sample).
+    /// bytes, interleaved stereo (four bytes per frame).
     ///
     /// Call repeatedly with successive file chunks. Returns an empty buffer when the
     /// synthesizer cannot produce more samples from the bytes fed so far.
@@ -69,10 +67,9 @@ impl WasmIncrementalSynthesizer {
         self.inner.extend(data);
         let mut pcm: Vec<u8> = Vec::new();
         while let Some(sample) = self.inner.next() {
-            let v = (sample.value * 32767.0).clamp(-32768.0, 32767.0) as i16;
-            let [lo, hi] = v.to_le_bytes();
-            pcm.push(lo);
-            pcm.push(hi);
+            for channel in sample.to_pcm16() {
+                pcm.extend(channel.to_le_bytes());
+            }
         }
         pcm
     }
@@ -120,6 +117,12 @@ impl WasmIncrementalSynthesizer {
         cfg.noise_output = StemOutput { volume, muted, solo };
         self.inner.mixer_mut().set_config(cfg);
     }
+}
+
+/// Number of interleaved channels returned by `consumeBytes`.
+#[wasm_bindgen(js_name = chiptuneChannelCount)]
+pub fn wasm_chiptune_channel_count() -> u16 {
+    2
 }
 
 #[wasm_bindgen(js_name = chiptuneSampleRate)]

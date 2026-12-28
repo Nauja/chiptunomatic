@@ -2,7 +2,8 @@ use alloc::boxed::Box;
 use alloc::vec::Vec;
 use getset::{Getters, Setters};
 
-use crate::constants::{CHORD_BEATS, HARMONY_BASE, MELODY_BASE};
+use crate::constants::CHORD_BEATS;
+use crate::note::{harmony_below, is_chord_tone};
 use crate::plugin::Plugin;
 use crate::{MelodyNote, Note, SongMetadata};
 
@@ -17,14 +18,15 @@ pub enum ArpeggioPattern {
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ArpeggiatorConfig {
-    /// How many sub-notes each melody note is split into (clamped to ≥ 1).
+    /// How many sub-notes each melody note is split into.
+    /// 0 and 1 leave the melody unchanged.
     pub subdivisions: u8,
     pub pattern: ArpeggioPattern,
 }
 
 /// Wraps [`SongNoteReader`] and expands each [`SongNote::Melody`] into
 /// `subdivisions` shorter sub-notes cycling through the active chord tones.
-/// [`SongNote::Bass`] passes through unchanged.
+/// Other notes pass through unchanged.
 #[derive(Default, Debug, Clone, PartialEq, Getters, Setters)]
 pub struct Arpeggiator {
     #[getset(get = "pub", get_mut = "pub", set = "pub")]
@@ -52,47 +54,41 @@ impl Arpeggiator {
     ) -> Vec<Note> {
         if let Note::Melody(note) = note {
             let n = self.config.subdivisions.max(1) as usize;
-            let sub_dur = note.duration / n as f64;
-
-            let scale = plugin.scale();
-            let chord_idx = (self.melody_time / metadata.timing.beat_duration / CHORD_BEATS as f64)
-                as usize
-                % metadata.chord_progression.len();
-            let chord_deg = metadata.chord_progression[chord_idx];
-
+            let bar = self.melody_time / metadata.timing.beat_duration / CHORD_BEATS as f64;
             self.melody_time += note.duration;
+            if n == 1 || note.velocity == 0.0 {
+                return alloc::vec![Note::Melody(*note)];
+            }
 
-            // Cycle through 3 consecutive scale degrees starting at the chord root,
-            // clamped to the scale length.
-            let num_tones = 3usize.min(scale.len());
+            // The epsilon absorbs rounding errors of the accumulated time
+            let chord = metadata.chord_degree_at_bar((bar + 1e-6) as u64);
+            let scale = plugin.scale();
+            let base = note.midi as i32 - i32::from(scale[note.degree]);
+            // Chord tones from the root up
+            let tones: Vec<usize> = (chord..chord + scale.len())
+                .filter(|d| is_chord_tone(scale, chord, d % scale.len()))
+                .collect();
 
             (0..n)
                 .map(|i| {
-                    let offset = self.tone_index(i, num_tones);
-                    let deg = (chord_deg + offset) % scale.len();
-                    let harm_deg = if deg > 0 { deg - 1 } else { scale.len() - 1 };
-
-                    let midi = (MELODY_BASE
-                        + metadata.root_semitone as f64
-                        + scale[deg] as f64
-                        + (note.octave * 12) as f64)
-                        .max(21.0)
-                        .min(108.0);
-
-                    let harmony_midi = (HARMONY_BASE
-                        + metadata.root_semitone as f64
-                        + scale[harm_deg] as f64
-                        + (note.octave * 12) as f64)
-                        .max(21.0)
-                        .min(108.0);
-
+                    let tone = tones[self.tone_index(i, tones.len())];
+                    let degree = tone % scale.len();
+                    let octave = (tone / scale.len()) as i32;
+                    let midi = base + i32::from(scale[degree]) + 12 * octave;
                     Note::Melody(MelodyNote {
-                        midi,
-                        harmony_midi,
-                        duration: sub_dur,
-                        degree: deg,
-                        octave: note.octave,
-                        byte_index: note.byte_index,
+                        midi: f64::from(midi).clamp(21.0, 108.0),
+                        harmony_midi: f64::from(harmony_below(
+                            scale,
+                            chord,
+                            base - 12 * note.octave,
+                            midi,
+                        ))
+                        .clamp(21.0, 108.0),
+                        duration: note.duration / n as f64,
+                        degree,
+                        octave: note.octave + octave,
+                        index: note.index * n as u64 + i as u64,
+                        ..*note
                     })
                 })
                 .collect()
@@ -124,7 +120,7 @@ impl Arpeggiator {
             ArpeggioPattern::Down => (num_tones - 1) - i % num_tones,
             ArpeggioPattern::UpDown => {
                 // period = 2*(N-1): e.g. N=3 → 0,1,2,1, 0,1,2,1, …
-                let cycle = (num_tones - 1) * 2;
+                let cycle = ((num_tones - 1) * 2).max(1);
                 let pos = i % cycle;
                 if pos < num_tones {
                     pos
