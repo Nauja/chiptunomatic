@@ -2,7 +2,9 @@ use alloc::boxed::Box;
 use alloc::vec::Vec;
 use core::fmt::Debug;
 #[cfg(feature = "std")]
-use std::{io::Read, path::Path};
+use std::io::Read;
+#[cfg(all(feature = "std", feature = "wav"))]
+use std::path::Path;
 
 use crate::constants::{CHORD_BEATS, NOTE_NAMES, SAMPLE_RATE};
 use crate::consumer::Consume;
