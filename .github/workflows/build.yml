@@ -14,6 +14,12 @@ on:
       - 'crates/**'
       - '.github/workflows/build.yml'
   workflow_call:
+    inputs:
+      build_desktop_cli:
+        description: Build Windows and macOS CLI release binaries.
+        required: false
+        type: boolean
+        default: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -62,6 +68,7 @@ jobs:
 
   build-cli-windows:
     name: CLI (Windows x86_64)
+    if: ${{ github.event_name != 'pull_request' && (inputs.build_desktop_cli || github.event_name == 'push') }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
@@ -88,6 +95,7 @@ jobs:
 
   build-cli-macos:
     name: CLI (macOS Apple Silicon)
+    if: ${{ github.event_name != 'pull_request' && (inputs.build_desktop_cli || github.event_name == 'push') }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
