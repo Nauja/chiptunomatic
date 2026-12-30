@@ -9,17 +9,17 @@ Turn any file into a chiptune. Drop in a binary, an executable, a document — a
 
 The output is a 44 100 Hz stereo mix of synthesized stems:
 
-- **Voice** — mode-specific melodic lead layered over the melody (vibrato sine in Chiptune, FM ney flute in Persian, saturated vocal in Metal, …)
-- **Square** — melody over a pentatonic chord progression
+- **Voice** — mode-specific melodic lead layered over the melody (vibrato sine in Chiptune, saturated vocal in Metal, flute or vibraphone in Lofi, …)
+- **Square** — melody, or the chords in the modes led by them (Lofi, Rap, Samba, …)
 - **Triangle** — bass line
 - **Noise** — kick / snare / hi-hat drum pattern, with fills
-- **SFX** — video-game effects in Chiptune, vinyl and tape texture in Lofi
+- **SFX** — video-game effects in Chiptune, vinyl and tape texture in Lofi, shakuhachi in Koto, …
 
 The project is a Rust workspace with three crates and a Next.js web UI:
 
 | Crate | Description |
 |---|---|
-| `chiptunomatic` | Core library — `no_std` + WASM-compatible, no I/O |
+| `chiptunomatic` | Core library — `no_std` + WASM-compatible, file access is optional |
 | `chiptunomatic-cli` | Native CLI with interactive TUI and WAV export |
 | `chiptunomatic-wasm` | wasm-bindgen bindings for the browser |
 
@@ -116,8 +116,9 @@ On first run the CLI creates a commented-out default config at:
 
 | Platform | Path |
 |---|---|
-| Linux / macOS | `~/.config/chiptunomatic/config.yml` |
-| Windows | `%LOCALAPPDATA%\chiptunomatic\config.yml` |
+| Linux | `~/.config/chiptunomatic/config.yml` |
+| macOS | `~/Library/Application Support/chiptunomatic/config.yml` |
+| Windows | `%LOCALAPPDATA%\chiptunomatic\config\config.yml` |
 
 All fields are optional. Uncomment and edit the ones you want to change:
 
@@ -213,22 +214,24 @@ The TUI shows the real-time waveform of each stem (square top-left, voice and sf
 
 ### Mode comparison
 
+Persian and Medieval are part of the library, but are not enabled in the CLI and the website.
+
 | | Chiptune | Lofi | Rock | Metal | Persian | Trap | Rap | Medieval | Koto | Toy | Samba |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| **BPM** | 150–179 | 70–87 | 115–145 | 140–175 | 72–90 | 132–151 | 84–95 | 80–100 | 77–94 | 95–114 | 96–111 |
+| **BPM** | 150–179 | 70–87 | 115–144 | 140–175 | 68–83 | 132–151 | 84–95 | 80–99 | 77–94 | 95–114 | 96–111 |
 | **Scale** | Pentatonic minor | Major (7 notes) | Pentatonic minor | Pentatonic minor | Persian (b2, M3, P4, P5) | Harmonic minor | Natural minor | Dorian pentatonic | Hirajoshi (M2, m3, P5, m6) | Major pentatonic | Major (7 notes) |
-| **Melody** | Square wave | Electric piano jazz chords + vibraphone, guitar or flute lead | Power chord square + soft clip | Power chord square + hard clip | FM ney flute (1:1, β=0.35) + octave whistle | Electric piano or inharmonic FM bell + choir | Chopped electric piano loop + soloist | Additive recorder (3 partials) + KS lute | Lead koto + arpeggios of a second one, shakuhachi | FM tine (3:1, β=1.2) + octave shimmer | Strummed cavaquinho + softer cavaquinho lead |
-| **Bass** | Triangle wave | Round upright-like bass | Overdriven triangle | Saturated square, very heavy | Karplus-Strong setar/oud | Distorted sliding 808, on the kick | Filtered bass, on the kick | Open-fifth organum drone (root + P5) | Bass koto | Gentle sine | Plucked, root and fifth |
-| **Kick** | Square wave | Pitch-sweep sine, soft | Square + sine sub, heavy | Square + sine sub, loud | Sine thump 130–145 Hz (tombak dom) | Short pitch-sweep sine | Pitch-sweep sine + knock, crunchy | Sine thump + noise transient (tabor) | Two-mode sine sweeps + thud (large taiko) | Sine thump, very soft | Three pitch-sweep sines, deepest on beats 2+4 (surdos) |
-| **Snare** | Noise burst | Muffled noise + 185 Hz body, late | Loud noise + 200 Hz body | Explosive noise + 220 Hz body | Noise + 380 Hz body, short (tombak tak) | Three-burst clap on beat 3 | Noise + 192/331 Hz body + room | Noise + 100 Hz body (frame drum) + tambourine jingles | 330 Hz skin + stick (small taiko) | Noise + 150 Hz body, barely audible | Accented sixteenths (caixa) + shaker |
+| **Melody** | Square wave | Electric piano jazz chords + vibraphone, guitar or flute lead | Power chord square + soft clip | Power chord square + hard clip | Santoor / tar strings, FM ney flute (1:1, β=0.35) as voice | Electric piano or inharmonic FM bell + choir | Chopped electric piano loop + soloist | Additive recorder (3 partials) + KS lute | Lead koto + arpeggios of a second one, shakuhachi | FM tine (3:1, β=1.2) + octave shimmer | Strummed cavaquinho + softer cavaquinho lead |
+| **Bass** | Triangle wave | Round upright-like bass | Overdriven triangle | Saturated square, very heavy | Karplus-Strong oud / harp | Distorted sliding 808, on the kick | Filtered bass, on the kick | Open-fifth organum drone (root + P5) | Bass koto | Gentle sine | Plucked, root and fifth |
+| **Kick** | Square wave | Pitch-sweep sine, soft | Square + sine sub, heavy | Square + sine sub, loud | Sine thump 155–189 Hz (tombak dom) | Short pitch-sweep sine | Pitch-sweep sine + knock, crunchy | Sine thump + noise transient (tabor) | Two-mode sine sweeps + thud (large taiko) | Sine thump, very soft | Three pitch-sweep sines, deepest on beats 2+4 (surdos) |
+| **Snare** | Noise burst | Muffled noise + 185 Hz body, late | Loud noise + 200 Hz body | Explosive noise + 220 Hz body | Noise + 615–704 Hz body, short (tombak tak) | Three-burst clap on beat 3 | Noise + 192/331 Hz body + room | Noise + 100 Hz body (frame drum) + tambourine jingles | 330 Hz skin + stick (small taiko) | Noise + 150 Hz body, barely audible | Accented sixteenths (caixa) + shaker |
 | **Hi-hat** | Moderate noise | Dusty, swung | Crisp, loud | Crisp, aggressive (8ths or 16ths) | Very sparse, restrained (finger cymbals) | Straight with rolls | Swung, crunchy | 4-partial inharmonic bell (cymbala) + metallic transient | Wood blocks + temple bell | Nearly silent tick | Teleco-teco on a tight skin (tamborim) + bells (agogô) |
-| **Chords** | Pentatonic minor | maj9 / m9 / 13 turnarounds | I–V–IV rock patterns | Dark minor loops (i–m3–P5, i–m7) | Modal drone (i–M3–i–P4, i–b2–i–M3) | Harmonic minor loops | Two- to four-chord soul loops | Root–P4–P5 modal | Slow i–VI–v movements | Major pentatonic bright loops | 6/9, m7 and 9 turnarounds |
+| **Chords** | Pentatonic minor | maj9 / m9 / 13 turnarounds | I–V–IV rock patterns | Dark minor loops (i–m3–P5, i–m7) | Modal drone (i–P4–i–P4, i–b2–i–M3) | Harmonic minor loops | Two- to four-chord soul loops | Root–P4–P5 modal | Slow i–VI–v movements | Major pentatonic bright loops | 6/9, m7 and 9 turnarounds |
 
 ### Chiptune mode
 
 Chiptune mode emulates the sound of a late-1980s game console — NES-style pulse waves, a triangle bass, noise percussion, and short video-game SFX interjections. It is the default mode.
 
-**Tempo and chords.** BPM ranges from 150 to 179 (base 165, ±14 from the seed). Chord progressions are drawn from a shared pentatonic-minor table.
+**Tempo and chords.** BPM ranges from 150 to 179 (picked by the seed). Chord progressions are drawn from a shared pentatonic-minor table.
 
 **Melody — NES pulse waves.** The melody combines two square-wave voices:
 - *Lead* — amplitude 0.28, duty cycle tied to the scale degree (0.5 / 0.25 / 0.5 / 0.125 cycling through the four NES duty positions), pitched one octave below the raw MIDI value for a warmer register.
@@ -261,18 +264,18 @@ Each structural parameter is derived from a dedicated bit range of the root seed
 | 18 | Intro / outro length | 16 beats (50 %) or 8 beats (50 %) |
 | 19 | Pre-chorus length | 16 beats (50 %) or 8 beats (50 %) |
 | 20 | Chorus length | 32 beats (50 %) or 24 beats (50 %) |
-| 21–22 | Silence after each chorus | 0.3 / 0.5 / 0.7 / 1.0 s (25 % each) |
+| 21–22 | Silence after the first two choruses | 0.3 / 0.5 / 0.7 / 1.0 s (25 % each) |
 | 23–24 | Voice active in verse | Yes (~25 %, both bits set) or No (~75 %) |
 | 25 | Bridge present | Yes (50 %) or No (50 %) |
 | 26 | Bridge length | 16 beats (50 %) or 8 beats (50 %) |
 
-Every mode uses this structure except Rock, which has a fixed one, and Lofi, Rap and Trap, which have their own.
+Metal and Toy use this structure too. Rock has a fixed one, and Lofi, Rap, Trap, Samba and Koto have their own.
 
 ### Lofi mode
 
 Warm and jazzy "beats to study to": chords in front, a sparse lead, dusty drums and a worn tape.
 
-**Tempo and chords.** BPM ranges from 70 to 87. Lofi is the only mode built on the seven-note major scale, which jazz chords need. Six turnarounds (e.g. ii – V – I – vi) use maj9, m9, m7 and 13 chords. The chord names shown in the metadata include the quality, e.g. `Bm9 – E13 – Amaj9 – F#m9`.
+**Tempo and chords.** BPM ranges from 70 to 87. Lofi is built on the seven-note major scale, which jazz chords need. Six turnarounds (e.g. ii – V – I – vi) use maj9, m9, m7 and 13 chords. The chord names shown in the metadata include the quality, e.g. `Bm9 – E13 – Amaj9 – F#m9`.
 
 **Square stem — electric piano.** This stem plays chords rather than the melody. The bass has the root, so the piano plays the other notes, arranged to move as little as possible from one chord to the next. The file picks the rhythm of the chords. Each one is slightly rolled and behind the beat.
 
@@ -290,22 +293,24 @@ Warm and jazzy "beats to study to": chords in front, a sparse lead, dusty drums 
 
 ### Persian mode
 
-Persian mode is the most harmonically distinctive mode in the collection. It replaces the pentatonic minor scale with a Persian pentatonic that contains an augmented second — the interval that gives Middle Eastern music its instantly recognisable sound.
+*Not enabled in the CLI and the website. In Rust, add it with `register_plugin`.*
 
-**Tempo and chords.** BPM sits between 72 and 90, the slowest and most meditative of all modes. Chord progressions are drone-centred and circular, built to emphasise the two most characteristic scale degrees: the flat second (b2) and the major third (M3). Typical patterns: i – M3 – i – P4, or i – b2 – i – M3 — neither resolves in the Western sense; they simply circle back to the root.
+A slow mode around a drone, on a scale with an augmented second — the interval that gives Middle Eastern music its instantly recognisable sound.
 
-**Scale.** Persian mode uses a custom 5-note scale: `[0, 1, 4, 5, 7]` — root, b2 (1 semitone), M3 (4 semitones), P4 (5 semitones), P5 (7 semitones). The crucial interval is the **augmented second** between b2 and M3 — a 3-semitone jump, compared to the standard 2-semitone whole step — which gives every melodic phrase that distinctive Eastern quality. Every note in the melody and every chord root is drawn from this scale.
+**Tempo and chords.** BPM ranges from 68 to 83. The progressions circle around the root, with short moves to the flat second (b2), the major third (M3) or the fourth (e.g. i – b2 – i – M3, or i – P4 – i – P4).
 
-**Melody — ney flute.** FM synthesis at a 1:1 modulator ratio with β=0.35. The 1:1 ratio means the modulator oscillates at the same frequency as the carrier; this adds mild sidebands that thicken the fundamental without adding bright high harmonics, producing the hollow, slightly reedy tone of the Persian ney reed flute. A faint second voice at twice the frequency (amplitude 0.04) mimics the weak octave overtone present in real ney playing. The envelope has a 40 ms attack — the time the air column takes to establish — followed by a high 78 % sustain and a slow 120 ms release for legato note flow.
+**Scale.** `[0, 1, 4, 5, 7]` — root, b2, M3, P4, P5. The jump of 3 semitones between b2 and M3 is the augmented second.
 
-**Bass — setar / oud.** Karplus-Strong plucked-string synthesis at the chord root. A 6 ms linear ramp softens the initial pluck transient into the mellow, warm attack of a gut or nylon string. Natural pitch-dependent decay from the algorithm means low notes sustain much longer than high notes, matching the acoustic behaviour of a real setar or oud.
+**Melody — santoor / tar.** Two slightly detuned Karplus-Strong strings, reinforced by four harmonics of which the fourth is louder than the second and third. A quiet lyre plucks the harmony note.
 
-**Voice.** A slow (4.5 Hz), deep (±2.5 %) vibrato sine with a long 60 ms onset. The slow rate and wide depth produce the winding, melismatic character of Persian classical singing — long sustained tones with expressive pitch inflection.
+**Bass — oud / harp.** A bright Karplus-Strong pluck with a warm sine underneath.
 
-**Drums — tombak goblet drum.** The tombak is the primary Persian percussion instrument. Two stroke types dominate:
-- *Dom (kick)* — the deep bass stroke, synthesised as a pitched sine at 130–145 Hz (seeded per file) plus a sub-octave sine layer. Both decay in ~65–70 ms to silence, creating the resonant body thump of a goblet drum head. Patterns are drawn from three dedicated tables that reflect common tombak rhythms: dom on beats 1, &2, 4; a 3-beat feel inside 4/4; or a sparse ornate figure.
-- *Tak (snare)* — the high-pitched finger-snap stroke on the drum edge. A short (≤40 ms) noise burst is blended with a 380 Hz body tone for the crisp, bright crack of a hard edge hit. Patterns fill the spaces left by the dom strokes, creating the interlocking quality of real tombak playing.
-- *Finger cymbals (hat)* — very sparse metallic accents at low amplitude (10–12 %). Closed hits are under 18 ms; an open ring (120 ms with 20 % sustain) appears at most once per pattern on beat 3, giving the percussion section a moment to breathe.
+**Voice — ney flute.** FM synthesis at a 1:1 ratio with β=0.35, for a hollow, slightly reedy tone, blended with a fast vibrato (6.5 Hz, ±3 %) and a slow attack.
+
+**Drums — tombak goblet drum.** Two or three strokes of each kind per bar at most:
+- *Dom (kick)* — the deep stroke, a sine at 155–189 Hz with a short snap of noise.
+- *Tak (snare)* — the high stroke, a sine at 615–704 Hz with dry noise, 40 ms at most.
+- *Finger cymbals (hat)* — one or two quiet accents per bar, and sometimes a longer ring on beat 3.
 
 ### Rap mode
 
@@ -345,9 +350,9 @@ Dark, half-time trap: sliding 808s, minor keys and bells, and rolling hi-hats.
 
 Metal mode pushes everything as hard and fast as it goes — distorted power chords, double-kick patterns, and an explosive snare.
 
-**Tempo and chords.** BPM sits between 140 and 175 — the fastest of all modes. Chord progressions are locked to dark, circular minor loops (i – m3 – P5 – m3, i – m7 – m3 – i, etc.) that never resolve, holding that relentlessly ominous quality characteristic of the genre.
+**Tempo and chords.** BPM sits between 140 and 175 — the fastest mode with Chiptune. Chord progressions are locked to dark, circular minor loops (i – m3 – P5 – m3, i – m7 – m3 – i, etc.) that never resolve, holding that relentlessly ominous quality characteristic of the genre.
 
-**Melody.** Two square waves form a power chord — root and perfect fifth (7 semitones). Both go through a very fast 1 ms attack and a high 92 % sustain envelope, then the combined signal is **hard-clipped** at ±0.65 and scaled down. Hard clipping (as opposed to the soft `x / (1 + |x|)` saturation used in rock) squares off the peaks completely, adding the dense harmonic cloud that distinguishes a truly distorted guitar tone. A quieter harmony voice is layered underneath with the same treatment.
+**Melody.** Two square waves form a power chord — root and perfect fifth (7 semitones). Both go through a very fast 1 ms attack and a high 92 % sustain envelope, then the combined signal is **hard-clipped** at ±0.65 and scaled down. Hard clipping (as opposed to the soft `x / (1 + |x|)` saturation used in rock) squares off the peaks completely, adding the dense harmonic cloud that distinguishes a truly distorted guitar tone.
 
 **Bass.** A square wave driven through a soft saturator `d / (1 + |d|)` at gain × 2.2, resulting in a thick, compressed bass tone with significant upper harmonics. The envelope has a very fast 1 ms attack, 18 ms decay to a 75 % sustain — always present, never sustained loosely.
 
@@ -362,24 +367,26 @@ Metal mode pushes everything as hard and fast as it goes — distorted power cho
 
 Rock mode pushes every layer harder and faster.
 
-**Tempo and chords.** BPM ranges from 115 to 145. Chord progressions use driving I–V–IV patterns (e.g. I – V – IV – V, I – IV – V – IV) to keep the harmonic motion energetic.
+**Tempo and chords.** BPM ranges from 115 to 144. Chord progressions use driving I–V–IV patterns (e.g. I – V – IV – V, I – IV – V – IV) to keep the harmonic motion energetic.
 
 **Melody.** Two square waves are stacked to form a power chord — the root note and the perfect fifth 7 semitones above it. Both are passed through soft saturation (`x / (1 + |x|)`) after mixing, which rounds off the harsh square-wave peaks and adds a subtle distortion character. The envelope has a very fast 2 ms attack, minimal decay, and a high 80 % sustain so the notes hold aggressively.
 
-**Bass.** A triangle wave is driven hard (amplitude × 1.8) then soft-clipped, adding upper harmonics that give the bass line a gritty, overdriven quality. A snappy 2 ms attack and 75 % sustain keep it punchy and forward in the mix.
+**Bass.** A triangle wave is driven hard (amplitude × 1.5) then soft-clipped, adding upper harmonics that give the bass line a gritty, overdriven quality. A snappy 2 ms attack and 60 % sustain keep it punchy and forward in the mix.
 
 **Drums.** All three drum voices are significantly louder and more present:
 - *Kick* — a square wave at ~65 Hz layered with a 50 Hz sine sub for physical low-end weight. Both are enveloped tightly for a sharp, heavy thud.
 - *Snare* — a loud noise burst (35 % amplitude on backbeats 2 and 4, 15 % elsewhere), with a 200 Hz sine tone blended in on the accented backbeats for a cracking snap.
-- *Hi-hat* — crisp and tight, roughly twice the amplitude of the chiptune hi-hat; open hats ring for up to 120 ms with a slow decay.
+- *Hi-hat* — crisp and tight, about 1.5 times the amplitude of the chiptune hi-hat; open hats ring for up to 120 ms with a slow decay.
 
 ### Medieval mode
 
-Medieval mode is the most harmonically distinctive — it replaces the pentatonic minor scale with a Dorian pentatonic (root, M2, P4, P5, m7) built entirely on perfect consonances, and replaces every synthesised voice with period-appropriate timbres.
+*Not enabled in the CLI and the website. In Rust, add it with `register_plugin`.*
 
-**Tempo and chords.** BPM sits between 80 and 100 — unhurried and processional. Chord progressions are restricted to the root, perfect fourth, and perfect fifth (e.g. i – P5 – P4 – P5, i – P4 – i – P5). These are the intervals that defined medieval polyphony: no thirds, no sevenths, just open perfect consonances that give the music its characteristic spaciousness and modal ambiguity.
+Medieval mode replaces the pentatonic minor scale with a Dorian pentatonic (root, M2, P4, P5, m7) built entirely on perfect consonances, and replaces every synthesised voice with period-appropriate timbres.
 
-**Scale.** Unlike every other mode, medieval uses a different melodic scale: `[0, 2, 5, 7, 10]` — a Dorian pentatonic. The melody algorithm operates on this scale, so all melodic steps and harmony notes are drawn from it. The absence of the minor third makes the mode feel neither clearly major nor minor — exactly the tonal quality of Gregorian and early secular music.
+**Tempo and chords.** BPM sits between 80 and 99 — unhurried and processional. Chord progressions are restricted to the root, perfect fourth, and perfect fifth (e.g. i – P5 – P4 – P5, i – P4 – i – P5). These are the intervals that defined medieval polyphony: no thirds, no sevenths, just open perfect consonances that give the music its characteristic spaciousness and modal ambiguity.
+
+**Scale.** Medieval mode uses `[0, 2, 5, 7, 10]` — a Dorian pentatonic. The melody algorithm operates on this scale, so all melodic steps and harmony notes are drawn from it. The absence of the minor third makes the mode feel neither clearly major nor minor — exactly the tonal quality of Gregorian and early secular music.
 
 **Melody.** Two voices layer to form a two-part texture:
 - *Recorder (lead)* — additive synthesis with three near-harmonic partials on the melody pitch: a strong fundamental (amplitude 0.32), a faint second harmonic at ~8 % (0.026), and a fainter third harmonic at ~4 % (0.013). Stacking these partials gives the slightly hollow, breathy character of a wooden recorder without any buzz or edge. The envelope has a slow 22 ms attack — real recorders need time before the tone speaks cleanly — a short 30 ms decay to a high 88 % sustain, and a 100 ms release so notes flow legato.
@@ -389,7 +396,7 @@ Medieval mode is the most harmonically distinctive — it replaces the pentatoni
 
 **Drums.** Patterns are sparse and processional — at most 2–4 hits per bar, drawn from dedicated medieval pattern tables rather than the denser patterns used by other modes. All three voices are restrained, evoking period percussion rather than a modern kit:
 - *Tabor (kick)* — a pitched sine at 150–170 Hz, shaped to a 120 ms decay to silence, with a short 12 ms beater-on-skin noise transient layered at the attack. The noise burst gives the dry initial impact of a mallet striking a small drum; the sine carries the body resonance.
-- *Frame drum + tambourine jingles (snare)* — a noise burst blended with a 100 Hz membrane tone produces the soft thud of a hand-held frame drum. Overlaid on every hit are three detuned tambourine jingles — sines at 3 100–3 700 Hz at ratios 1 : 1.09 : 1.21 plus a noise component — giving the shimmering metallic jangle of zill pairs. Accented positions hit at full amplitude; others are halved.
+- *Frame drum + tambourine jingles (snare)* — a noise burst blended with a 100 Hz membrane tone produces the soft thud of a hand-held frame drum. Overlaid on every hit are three detuned tambourine jingles — sines at 3 100–3 700 Hz at ratios 1 : 1.09 : 1.21 plus a noise component — giving the shimmering metallic jangle of zill pairs. The hits outside beats 2 and 4 are quieter.
 - *Cymbala (hat)* — four inharmonic bell-mode partials at ratios 1 : 2.76 : 5.4 : 8.93 (hum, tierce, quint, and nominal modes of a cast-bronze resonator), with a fundamental at 1 000–1 580 Hz, combined with a brief 12 ms broadband noise burst for the metallic clang of the strike. The four inharmonic partials remove the "electronic bip" character that two pure sines produce and give the cymbal its cast-metal shimmer. Closed hits decay in ~110 ms; open-hat steps ring for up to 300 ms.
 
 ### Koto mode
@@ -418,7 +425,7 @@ Toy mode is built around the sound of a kalimba — a small lamellaphone whose t
 
 **Scale.** Toy mode uses the major pentatonic: `[0, 2, 4, 7, 9]` (root, M2, M3, P5, M6). Every melodic step and harmony note is drawn from this scale, keeping the mood bright and avoiding any minor-mode tension.
 
-**Melody — FM tine with octave shimmer.** Unlike the koto (which uses Karplus-Strong), the kalimba melody uses FM synthesis to capture the character of a struck metal tine. A 3:1 modulator ratio and a modulation index of 1.2 introduce the slight inharmonicity of metal without going into bell territory — the result is bright and clear rather than twangy or plucked. The envelope has a very fast 1 ms attack (the immediate snap of the tine), a 220 ms decay to a low 8 % sustain, and a 100 ms release — so each note has a prominent "tink" front edge that then settles into a quiet ring.
+**Melody — FM tine with octave shimmer.** The kalimba melody uses FM synthesis to capture the character of a struck metal tine. A 3:1 modulator ratio and a modulation index of 1.2 introduce the slight inharmonicity of metal without going into bell territory — the result is bright and clear rather than twangy or plucked. The envelope has a very fast 1 ms attack (the immediate snap of the tine), a 220 ms decay to a low 8 % sustain, and a 100 ms release — so each note has a prominent "tink" front edge that then settles into a quiet ring.
 
 The octave shimmer is a second FM voice at the same parameters pitched one octave up (amplitude 0.28). Its envelope decays in just 100 ms to a 2 % sustain, so it vanishes well before the fundamental — matching exactly what happens on a real kalimba tine, where the upper partial fades within the first fraction of a second and leaves the fundamental to sustain alone.
 

@@ -11,7 +11,7 @@ use crate::{
 use crate::{BassNote, MelodyNote, StemSample};
 
 // intro → verse → pre-chorus → chorus → verse → pre-chorus → chorus → bridge → chorus → outro
-// Cycle = 16+32+16+32+32+16+32+16+32+16 = 240 beats. At 130 BPM ≈ 110 s before repeating.
+// Cycle = 16+32+16+32+32+16+32+16+32+16 = 240 beats. At 130 BPM ≈ 110 s.
 const ROCK_SECTIONS: [SectionDef; 10] = [
     // Intro: guitar + bass, no drums, no voice
     SectionDef {
@@ -126,8 +126,7 @@ pub const ROCK_CHORD_PROGRESSIONS: [[usize; 4]; 4] = [
     [0, 2, 4, 2], // I – IV – m7 – IV
 ];
 
-/// Use rock synthesis (power chords, distortion, faster BPM).
-/// Power-chord square waves with soft-clip distortion, 115–145 BPM
+/// Power-chord square waves with soft-clip distortion, 115–144 BPM
 #[derive(Debug, Clone)]
 pub struct RockPlugin {}
 
@@ -147,7 +146,7 @@ impl Plugin for RockPlugin {
 
     fn tempo_from_seed(&self, seed: u32) -> i32 {
         let variation = ((seed >> 8) % ROCK_BPM_VARIATION as u32) as i32 - ROCK_BPM_VARIATION / 2;
-        ROCK_BPM_BASE + variation // 115–145
+        ROCK_BPM_BASE + variation // 115–144
     }
 
     fn bass_patterns(&self) -> &'static [BassPattern] {

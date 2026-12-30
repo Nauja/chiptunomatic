@@ -1,8 +1,6 @@
 //! Incremental synthesis: [`WasmIncrementalSynthesizer`] (JS name `IncrementalSynthesizer`).
 //!
-//! Replaces the old three-stage `SongNoteReader` / `SampleGenerator` / `IterMix` /
-//! `DrumSampleGenerator` pipeline with a single object that accepts raw file bytes and returns
-//! little-endian interleaved stereo i16 PCM on each call.
+//! A single object that accepts raw file bytes and returns little-endian interleaved stereo i16 PCM on each call.
 
 use chiptunomatic::{
     consumer::Consume,
@@ -13,11 +11,10 @@ use wasm_bindgen::prelude::*;
 
 use crate::{MetadataSource, SongMetadataView};
 
-/// Incremental synthesizer: feed raw file bytes with [`consumeBytes`] to receive back
+/// Incremental synthesizer: feed raw file bytes with `consumeBytes` to receive back
 /// little-endian interleaved stereo i16 PCM for each call.
 ///
-/// Replaces the old `SongNoteReader` + `SampleGenerator` + `IterMix` + `DrumSampleGenerator`
-/// pipeline. Drums, mixing, and all stems are handled internally.
+/// Drums, mixing, and all stems are handled internally.
 ///
 /// # Typical usage
 ///

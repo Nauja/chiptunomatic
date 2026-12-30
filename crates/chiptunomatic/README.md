@@ -35,7 +35,7 @@ chip.extend(&std::fs::read("my_file.bin")?);
 let samples: Vec<_> = chip.samples();
 for s in &samples {
     // s.left and s.right are the stereo mix in ]-1, 1[, s.value their mono average.
-    // s.stems gives per-stem (voice, square, triangle, noise) floats.
+    // s.stems gives per-stem (voice, square, triangle, noise, sfx) floats.
 }
 ```
 
@@ -63,7 +63,7 @@ Key fields on `SongMetadata`:
 |---|---|---|
 | `bpm` | `i32` | Beats per minute |
 | `root_semitone` | `u8` | Root note (0 = C) |
-| `chord_description` | `String` | Human-readable chord loop (e.g. `"C – Eb – G – Eb"`) |
+| `chord_description` | `String` | Human-readable chord loop (e.g. `"C – D# – G – D#"`) |
 | `total_beats` | `u64` | Total number of beats |
 | `total_duration` | `f64` | Exact duration in seconds, silences included |
 | `data_byte_len` | `u64` | Byte length used as seed |
@@ -127,10 +127,11 @@ Each mode produces a different musical style. The default instance has only the 
 
 ```rust
 // List available modes.
-let modes = chip.modes(); // &["chiptune", "rock", "metal", ...]
+let modes = chip.modes(); // ["chiptune", "lofi", "rock", "metal", ...]
 
-// Switch mode (resets internal generator state automatically).
+// Switch mode, then load the metadata: the tempo, chords and structure depend on the mode.
 chip.set_mode(&"rock".to_string())?;
+chip.load_song_metadata_from_path("my_file.bin")?;
 ```
 
 | Mode | Character |
@@ -145,27 +146,59 @@ chip.set_mode(&"rock".to_string())?;
 | `samba` | Strummed cavaquinho, syncopated melody, full batucada with surdos on beats 2 & 4 |
 | `koto` | Koto ensemble in the hirajoshi scale: ringing strings, shakuhachi, sparse taiko |
 
+Two more modes, `persian` and `medieval`, are not registered by default. Add them with `register_plugin`, e.g. `chip.register_plugin(Box::new(PersianPlugin {}))`.
+
 ## Custom mode (Plugin)
 
 Implement `Plugin` to register a completely custom mode:
 
 ```rust
-use chiptunomatic::plugin::Plugin;
+use chiptunomatic::plugin::{Plugin, SampleStepConfig};
+use chiptunomatic::{synth, BassNote, DrumStep, MelodyNote, SampleStem, StemSample, TriangleNote};
 
 #[derive(Debug, Clone)]
 struct MyPlugin;
 
 impl Plugin for MyPlugin {
     fn mode(&self) -> &'static str { "my_mode" }
-    // … override tempo_from_seed, chord_progression_from_seed, drum_pattern_from_seed,
-    //   sample_melody_note, sample_bass_note, sample_voice_note, bass_patterns, drum_fills,
-    //   melody_density, swing, levels, space, chords, sample_chord,
-    //   sparse_melody, looped, bass_follows_kick, low_bass, rhythms, comping, vary_step, shape, tape as needed.
+    fn mode_string(&self) -> String { self.mode().to_string() }
+
+    fn tempo_from_seed(&self, seed: u32) -> i32 { 100 + (seed % 20) as i32 }
+
+    // Degrees of the scale, one chord per bar.
+    fn chord_progression_from_seed(&self, _seed: u32) -> Vec<usize> { vec![0, 3, 4, 3] }
+
+    fn sample_melody_note(&self, note: MelodyNote, sample_rate: u32) -> Vec<StemSample> {
+        let sr = f64::from(sample_rate);
+        let raw = synth::square(sr, synth::midi_to_hz(note.midi), note.duration, 0.3, 0.5);
+        synth::envelope(sr, &raw, 0.005, 0.05, 0.7, 0.05)
+            .into_iter()
+            .map(|value| StemSample { value, byte_index: note.byte_index })
+            .collect()
+    }
+
+    fn sample_bass_note(&self, note: BassNote, sample_rate: u32) -> Vec<StemSample> {
+        TriangleNote { midi: note.midi, duration: note.duration, byte_index: note.byte_index }
+            .sample_triangle(sample_rate)
+    }
+
+    // Add the sound of one drum step to `samples`.
+    fn sample_step(&self, step: &DrumStep, config: SampleStepConfig, samples: &mut Vec<f32>) {
+        if step.kick {
+            let raw = synth::sine(config.sample_rate, 60.0, 0.1, 0.5);
+            let kick = synth::envelope(config.sample_rate, &raw, 0.001, 0.08, 0.0, 0.01);
+            for (out, value) in samples.iter_mut().zip(kick) {
+                *out += value;
+            }
+        }
+    }
 }
 
 chip.register_plugin(Box::new(MyPlugin));
 chip.set_mode(&"my_mode".to_string())?;
 ```
+
+All the other methods have a default. Override them to change the scale, the drum patterns and fills, the bass and melody rhythms, the voice, the chords, the song structure, the balance and the effects: see the documentation of `Plugin`.
 
 ## Custom random
 

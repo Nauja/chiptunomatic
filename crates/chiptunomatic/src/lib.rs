@@ -1,7 +1,7 @@
 //! Procedural chiptune music from arbitrary bytes — same input yields the same audio.
 //! Core synthesis has no mandatory file or audio-device I/O so it builds for `wasm32-unknown-unknown`
-//! as well as native targets; [`SongMetadata::from_path`] is omitted on **`wasm32-unknown-unknown`**
-//! (browser) where `std::fs` metadata is unavailable—use [`SongMetadata::from_string`] there.
+//! as well as native targets; `Chiptunomatic::song_metadata_from_path` is omitted on **`wasm32-unknown-unknown`**
+//! (browser) where `std::fs` metadata is unavailable—use [`Chiptunomatic::song_metadata_from_string`] there.
 //!
 //! ## WebAssembly
 //!

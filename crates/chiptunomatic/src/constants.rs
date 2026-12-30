@@ -1,7 +1,7 @@
-/// Upper bound on how many [`SongPlanNote`] values [`crate::SongPlanGenerator::generate_chunk`] can emit in one call.
+/// No longer used by the library.
 pub const MAX_PLAN_CHUNK_NOTES: usize = 1024;
 
-/// Sample rate (Hz), fixed — matches the Python reference implementation.
+/// Default sample rate (Hz).
 pub const SAMPLE_RATE: u32 = 44100;
 
 pub const MELODY_BASE: f64 = 60.0;

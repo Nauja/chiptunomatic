@@ -21,7 +21,6 @@ pub const TOY_CHORD_PROGRESSIONS: [[usize; 4]; 4] = [
     [0, 4, 3, 0], // root – M6 – P5 – root
 ];
 
-/// Use toy synthesis (kalimba Karplus-Strong with octave shimmer, major pentatonic, light toy percussion).
 /// Kalimba: FM tine (3:1, β=1.2) with octave shimmer, major pentatonic, light toy percussion, 95–114 BPM
 #[derive(Debug, Clone)]
 pub struct ToyPlugin {}

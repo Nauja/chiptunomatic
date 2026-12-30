@@ -8,7 +8,7 @@ use crate::{
 use crate::{BassNote, MelodyNote, StemSample};
 
 pub const MEDIEVAL_BPM_BASE: i32 = 90;
-pub const MEDIEVAL_BPM_VARIATION: i32 = 20; // centre 90, range 80–100 BPM
+pub const MEDIEVAL_BPM_VARIATION: i32 = 20; // centre 90, range 80–99 BPM
 
 /// Dorian pentatonic: root – M2 – P4 – P5 – m7. Open perfect consonances, no minor third.
 pub const MEDIEVAL_SCALE: [u8; 5] = [0, 2, 5, 7, 10];
@@ -39,7 +39,7 @@ pub const MEDIEVAL_CHORD_PROGRESSIONS: [[usize; 4]; 4] = [
     [0, 2, 0, 3], // i – P4 – i  – P5
 ];
 
-/// Lute melody + recorder counter-voice, open-fifth drone bass, tabor + cymbala percussion.
+/// Recorder melody + lute counter-voice, open-fifth drone bass, tabor + cymbala percussion.
 #[derive(Debug, Clone)]
 pub struct MedievalPlugin {}
 
@@ -64,7 +64,7 @@ impl Plugin for MedievalPlugin {
     fn tempo_from_seed(&self, seed: u32) -> i32 {
         let variation =
             ((seed >> 8) % MEDIEVAL_BPM_VARIATION as u32) as i32 - MEDIEVAL_BPM_VARIATION / 2;
-        MEDIEVAL_BPM_BASE + variation // 80–100
+        MEDIEVAL_BPM_BASE + variation // 80–99
     }
 
     fn bass_patterns(&self) -> &'static [BassPattern] {

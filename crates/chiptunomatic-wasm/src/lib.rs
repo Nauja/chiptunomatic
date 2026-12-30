@@ -1,4 +1,4 @@
-//! wasm-bindgen entry: [`SongMetadata`] helpers and incremental [`WasmIncrementalSynthesizer`]
+//! wasm-bindgen entry: [`SongMetadata`] helpers and incremental [`incremental::WasmIncrementalSynthesizer`]
 //! (JS name `IncrementalSynthesizer`) bindings.
 
 mod incremental;
@@ -21,7 +21,7 @@ fn chiptunomatic_with_mode(mode: &str) -> Chiptunomatic {
 
 // --- SongMetadata (matches `chiptunomatic` core; no filesystem) --------------------------------
 
-/// How the metadata was created — stored so [`WasmIncrementalSynthesizer`] can recreate the
+/// How the metadata was created — stored so [`incremental::WasmIncrementalSynthesizer`] can recreate the
 /// same `Chiptunomatic` state without re-hashing or making filesystem calls.
 pub(crate) enum MetadataSource {
     /// Created from a UTF-8 name string (the common path: file name + byte length).
@@ -30,8 +30,8 @@ pub(crate) enum MetadataSource {
     Seed(alloc::vec::Vec<u8>),
 }
 
-/// JavaScript handle for [`SongMetadata`]. Obtain via [`createSongMetadataFromString`],
-/// [`createSongMetadataFromStringWithMode`], or [`createSongMetadataFromSeed`].
+/// JavaScript handle for [`SongMetadata`]. Obtain via `createSongMetadataFromString`,
+/// `createSongMetadataFromStringWithMode`, or `createSongMetadataFromSeed`.
 #[wasm_bindgen(js_name = SongMetadataView)]
 pub struct SongMetadataView {
     #[wasm_bindgen(skip)]
@@ -65,7 +65,7 @@ impl SongMetadataView {
         self.inner.bpm
     }
 
-    /// Indexes into [`chiptunomatic::PENTATONIC_MINOR`] / chord table; one number per chord step.
+    /// Degrees of the scale of the mode; one number per 4-beat bar.
     #[wasm_bindgen(getter, js_name = chordProgression)]
     pub fn chord_progression(&self) -> Vec<u32> {
         self.inner
@@ -136,7 +136,7 @@ impl SongMetadataView {
         self.mode_name.clone()
     }
 
-    /// `undefined` if no open-hat accent; otherwise the 16-step index (see core [`DrumPattern`]).
+    /// `undefined` if no open-hat accent; otherwise the 16-step index (see core [`chiptunomatic::DrumPattern`]).
     #[wasm_bindgen(getter, js_name = openHatStep)]
     pub fn open_hat_step(&self) -> Option<u32> {
         self.inner.drum_pattern.steps.iter()
@@ -159,7 +159,7 @@ fn metadata_view_from(
 
 // --- SongMetadata factories ---------------------------------------------------------------
 
-/// Same as [`SongMetadata::from_string`]: UTF-8 `name` bytes plus stream length used for timing / beats.
+/// Same as [`Chiptunomatic::song_metadata_from_string`]: UTF-8 `name` bytes plus stream length used for timing / beats.
 #[wasm_bindgen(js_name = createSongMetadataFromString)]
 pub fn create_song_metadata_from_string(
     name: &str,
@@ -171,8 +171,8 @@ pub fn create_song_metadata_from_string(
         .map_err(gen_err)
 }
 
-/// Same as [`createSongMetadataFromString`] but selects a music mode by name.
-/// `mode`: one of the names returned by [`musicModeNames`] (e.g. `"chiptune"`, `"rock"`, …).
+/// Same as `createSongMetadataFromString` but selects a music mode by name.
+/// `mode`: one of the names returned by `musicModeNames` (e.g. `"chiptune"`, `"rock"`, …).
 #[wasm_bindgen(js_name = createSongMetadataFromStringWithMode)]
 pub fn create_song_metadata_from_string_with_mode(
     name: &str,
@@ -185,7 +185,7 @@ pub fn create_song_metadata_from_string_with_mode(
         .map_err(gen_err)
 }
 
-/// Same as [`createSongMetadataFromString`] but uses raw seed bytes (hashed with MD5) instead
+/// Same as `createSongMetadataFromString` but uses raw seed bytes (hashed with MD5) instead
 /// of a UTF-8 string.
 #[wasm_bindgen(js_name = createSongMetadataFromSeed)]
 pub fn create_song_metadata_from_seed(

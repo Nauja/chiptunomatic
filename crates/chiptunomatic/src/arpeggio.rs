@@ -24,7 +24,7 @@ pub struct ArpeggiatorConfig {
     pub pattern: ArpeggioPattern,
 }
 
-/// Wraps [`SongNoteReader`] and expands each [`SongNote::Melody`] into
+/// Expands each [`Note::Melody`] into
 /// `subdivisions` shorter sub-notes cycling through the active chord tones.
 /// Other notes pass through unchanged.
 #[derive(Default, Debug, Clone, PartialEq, Getters, Setters)]

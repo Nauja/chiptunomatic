@@ -14,11 +14,11 @@ mod test_files;
 mod tui;
 mod ui;
 
-/// chiptunomatic — generate chiptune music from any file (Rust port).
+/// chiptunomatic — generate chiptune music from any file.
 #[derive(Parser, Debug)]
 #[command(name = "chiptunomatic", version, about)]
 struct Args {
-    /// Path to a custom config file (default: ~/.config/chiptunomatic/config.yml).
+    /// Path to a custom config file (default: config.yml in the configuration folder of the user).
     #[arg(long, value_name = "FILE")]
     config: Option<PathBuf>,
     /// Input file. Without --output, opens the TUI with this file selected and playing.

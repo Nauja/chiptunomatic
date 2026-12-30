@@ -8,7 +8,7 @@ use crate::{
 use crate::{BassNote, MelodyNote, StemSample};
 
 pub const PERSIAN_BPM_BASE: i32 = 76;
-pub const PERSIAN_BPM_VARIATION: i32 = 16; // 68–84 BPM — slow, contemplative
+pub const PERSIAN_BPM_VARIATION: i32 = 16; // 68–83 BPM — slow, contemplative
 
 /// Pentatonic selection from the Persian heptatonic scale.
 /// The 3-semitone augmented-second jump from b2 (index 1) to M3 (index 2)
@@ -81,7 +81,7 @@ impl Plugin for PersianPlugin {
     fn tempo_from_seed(&self, seed: u32) -> i32 {
         let variation =
             ((seed >> 8) % PERSIAN_BPM_VARIATION as u32) as i32 - PERSIAN_BPM_VARIATION / 2;
-        PERSIAN_BPM_BASE + variation // 68–84
+        PERSIAN_BPM_BASE + variation // 68–83
     }
 
     fn drum_pattern_from_seed(&self, seed: &[u8; 8]) -> DrumPattern {

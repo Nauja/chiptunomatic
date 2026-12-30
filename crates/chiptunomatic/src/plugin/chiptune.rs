@@ -8,7 +8,7 @@ use crate::{
     BassNote, DrumStep, MelodyNote, SampleStem, SquareNote, StemSample, TriangleNote,
 };
 
-/// Square + triangle waves, 100–140 BPM, pentatonic minor.
+/// Square + triangle waves, 150–179 BPM, pentatonic minor.
 #[derive(Debug, Clone)]
 pub struct ChiptunePlugin {}
 
